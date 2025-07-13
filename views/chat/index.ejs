@@ -1,0 +1,9 @@
+<% layout('layout') %>
+<h2>Welcome <%= user.username %>!</h2>
+<h3>Available Chat Rooms</h3>
+
+<ul>
+  <% rooms.forEach(room => { %>
+    <li><a href="/room/<%= room._id %>"><%= room.name %></a></li>
+  <% }) %>
+</ul>
