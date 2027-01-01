@@ -2,6 +2,10 @@
 
 Chat rooms built in TypeScript with Express, Socket.IO, MongoDB and EJS. Users register, create or join a room, and talk in real time. Messages survive dropped connections and server restarts.
 
+**Live demo: https://websocket-chatapp-production-c51b70f3.up.railway.app**
+
+Register with any username, no email needed. Open it in two browsers to see messages, typing and the online list update live.
+
 ## Running it
 
 With Docker:
@@ -24,6 +28,22 @@ Then open http://localhost:3000.
 Node runs the TypeScript in `src` directly, so the server has no build step. The browser code in `client` is compiled to `public/js` by `npm run build`, which `npm run dev` does once at startup. To rebuild it as you edit, run `npm run build -- --watch` in a second terminal. With `npm start`, run `npm run build` first.
 
 In production set `NODE_ENV=production` and a long random `SESSION_SECRET`. Session cookies are then only sent over HTTPS, so run it behind a proxy that terminates TLS.
+
+## Deploying
+
+The demo runs on [Railway](https://railway.com), which builds the `Dockerfile` and deploys `master` once the tests pass. The app service needs these variables:
+
+| Variable | Value |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `SESSION_SECRET` | a long random string |
+| `MONGO_URI` | `${{MongoDB.MONGO_URL}}/chatapp?authSource=admin` |
+| `PORT` | `3000` |
+| `CLIENT_IP_HEADER` | `x-real-ip` |
+
+`CLIENT_IP_HEADER` names the header that holds the visitor's address, which the login limit counts by. Leave it out on hosts that don't overwrite that header themselves, otherwise anyone can fake it.
+
+MongoDB refuses to build indexes with less than 500 MB of free disk. On a small volume, add `--setParameter indexBuildMinAvailableDiskSpaceMB=50` to its start command.
 
 ## Tests
 
