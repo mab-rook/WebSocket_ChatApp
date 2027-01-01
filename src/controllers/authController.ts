@@ -37,17 +37,17 @@ function signIn(
 }
 
 export const registerForm: RequestHandler = (req, res) => {
-  res.render('auth/register', { error: null, username: '' });
+  res.render('auth/register', { title: 'Register', error: null, username: '' });
 };
 
 export const loginForm: RequestHandler = (req, res) => {
-  res.render('auth/login', { error: null, username: '' });
+  res.render('auth/login', { title: 'Login', error: null, username: '' });
 };
 
 export const register: RequestHandler = async (req, res, next) => {
   const { username, password } = readCredentials(req);
   const fail = (status: number, error: string) =>
-    res.status(status).render('auth/register', { error, username });
+    res.status(status).render('auth/register', { title: 'Register', error, username });
 
   const error = validate(username, password);
   if (error) return fail(400, error);
@@ -65,7 +65,11 @@ export const login: RequestHandler = async (req, res, next) => {
   const { username, password } = readCredentials(req);
   const user = await User.findOne({ username });
   if (user && await user.comparePassword(password)) return signIn(req, res, next, user);
-  res.status(401).render('auth/login', { error: 'Wrong username or password', username });
+  res.status(401).render('auth/login', {
+    title: 'Login',
+    error: 'Wrong username or password',
+    username
+  });
 };
 
 export const logout: RequestHandler = (req, res, next) => {

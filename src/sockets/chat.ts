@@ -1,7 +1,7 @@
 import type { DefaultEventsMap, Server } from 'socket.io';
 import { isId } from '../db.ts';
-import { Room } from '../models/Room.ts';
 import { MAX_LENGTH, saveMessage } from '../services/messages.ts';
+import { canEnter } from '../services/rooms.ts';
 import type { ClientToServerEvents, Reply, ServerToClientEvents } from '../../types/events.d.ts';
 import type { SessionUser } from '../../types/session.d.ts';
 
@@ -14,6 +14,21 @@ export type ChatServer = Server<
 
 const RATE_LIMIT = 10;
 const RATE_WINDOW = 5000;
+
+// Counted per user and not per socket, or reconnecting would reset it
+const recent = new Map<string, number>();
+
+function allowMessage(userId: string) {
+  const count = recent.get(userId) ?? 0;
+  if (count >= RATE_LIMIT) return false;
+  recent.set(userId, count + 1);
+  setTimeout(() => {
+    const left = recent.get(userId)! - 1;
+    if (left) recent.set(userId, left);
+    else recent.delete(userId);
+  }, RATE_WINDOW).unref();
+  return true;
+}
 
 // Thrown for mistakes the client should be told about
 class Rejected extends Error {}
@@ -50,16 +65,18 @@ export function setupChat(io: ChatServer) {
 
   io.on('connection', (socket) => {
     const { user } = socket.data;
+    const { session } = socket.request;
     const joined = new Set<string>();
-    let sent: number[] = [];
 
     // lets logout close every tab that shares the session
-    socket.join(`session:${socket.request.session.id}`);
+    socket.join(`session:${session.id}`);
+
+    // The session is only read when a socket connects, so one left open would
+    // outlive it. The browser reconnects by itself if it is still logged in.
+    const expiry = setTimeout(() => socket.disconnect(), session.cookie.maxAge!);
 
     socket.on('join-room', handle(async ({ roomId }) => {
-      if (!isId(roomId) || !(await Room.exists({ _id: roomId }))) {
-        throw new Rejected('Room not found');
-      }
+      if (!isId(roomId) || !(await canEnter(roomId, user))) throw new Rejected('Room not found');
       if (socket.connected) {
         socket.join(roomId);
         joined.add(roomId);
@@ -77,10 +94,7 @@ export function setupChat(io: ChatServer) {
         throw new Rejected('Invalid clientId');
       }
 
-      const now = Date.now();
-      sent = sent.filter((time) => now - time < RATE_WINDOW);
-      if (sent.length >= RATE_LIMIT) throw new Rejected('You are sending messages too fast');
-      sent.push(now);
+      if (!allowMessage(user._id)) throw new Rejected('You are sending messages too fast');
 
       const { message, created } = await saveMessage({ roomId, user, content: text, clientId });
       if (created) socket.to(roomId).emit('message', message);
@@ -92,6 +106,7 @@ export function setupChat(io: ChatServer) {
     });
 
     socket.on('disconnect', () => {
+      clearTimeout(expiry);
       for (const roomId of joined) sendUserList(roomId).catch(console.error);
     });
   });

@@ -1,17 +1,35 @@
 <h2>Rooms</h2>
+<p class="muted">Open to everyone.</p>
 
 <% if (rooms.length) { %>
   <ul class="rooms">
     <% rooms.forEach((room) => { %>
-      <li><a href="/room/<%= room._id %>"><%= room.name %></a></li>
+      <li><a href="/room/<%= room.id %>"><%= room.name %></a></li>
     <% }) %>
   </ul>
 <% } else { %>
-  <p class="muted">No rooms yet. Create the first one below.</p>
+  <p>No rooms yet. Create the first one below.</p>
 <% } %>
 
-<% if (error) { %><p class="error"><%= error %></p><% } %>
+<% if (errors.room) { %><p class="error" role="alert"><%= errors.room %></p><% } %>
 <form action="/room" method="POST" class="row">
   <input type="text" name="name" placeholder="Room name" aria-label="Room name" maxlength="50" required>
   <button type="submit">Create room</button>
+</form>
+
+<h2 class="section">Direct chats</h2>
+<p class="muted">Only you and the other person can read these.</p>
+
+<% if (chats.length) { %>
+  <ul class="rooms">
+    <% chats.forEach((chat) => { %>
+      <li><a href="/room/<%= chat.id %>"><%= chat.name %></a></li>
+    <% }) %>
+  </ul>
+<% } %>
+
+<% if (errors.chat) { %><p class="error" role="alert"><%= errors.chat %></p><% } %>
+<form action="/room/direct" method="POST" class="row">
+  <input type="text" name="username" placeholder="Username" aria-label="Username" maxlength="20" autocapitalize="none" required>
+  <button type="submit">Start chat</button>
 </form>

@@ -45,10 +45,12 @@ export async function startApp() {
     body: form && new URLSearchParams(form).toString()
   });
 
-  const register = async (username: string) => {
-    const res = await request('/auth/register', { form: { username, password: 'password123' } });
+  const enter = async (path: string, username: string) => {
+    const res = await request(path, { form: { username, password: 'password123' } });
     return res.headers.getSetCookie()[0].split(';')[0];
   };
+  const register = (username: string) => enter('/auth/register', username);
+  const login = (username: string) => enter('/auth/login', username);
 
   const open = (cookie?: string) => new Promise<ChatSocket>((resolve, reject) => {
     const socket: ChatSocket = connect(url, {
@@ -68,5 +70,5 @@ export async function startApp() {
     await stopMongo();
   };
 
-  return { request, register, open, stop };
+  return { request, register, login, open, stop };
 }

@@ -1,6 +1,6 @@
 # WebSocket ChatApp
 
-Chat rooms built in TypeScript with Express, Socket.IO, MongoDB and EJS. Users register, create or join a room, and talk in real time. Messages survive dropped connections and server restarts.
+Chat rooms built in TypeScript with Express, Socket.IO, MongoDB and EJS. Users register, join an open room or start a direct chat with one other person, and talk in real time. Messages survive dropped connections and server restarts.
 
 **Live demo: https://websocket-chatapp-production-c51b70f3.up.railway.app**
 
@@ -63,7 +63,13 @@ Mongo ids from different processes are only ordered to the second, so step 4 sta
 
 History is loaded 50 messages at a time using the message id as the cursor and an index on room and id, so old pages cost the same as new ones.
 
-### Socket events
+## Who can read what
+
+Open rooms are for every registered user. A direct chat is only for its two members. That is checked on the server in `src/services/rooms.ts`, and the page, the history and the socket all go through it. Anyone else gets the same "Room not found" as for an id that doesn't exist.
+
+The sender of a message is always the user in the session, never something the browser sends. Logging out closes that session's sockets, and a socket left open is closed when its session runs out.
+
+## Socket events
 
 These are typed in `types/events.d.ts`, which the server and the browser both use. The server still checks every payload itself, since the types say nothing about what other clients send.
 
@@ -80,6 +86,7 @@ Acks are `{ ok: true, ... }` or `{ ok: false, error }`.
 
 ## Limits
 
-- Every room is open to every registered user. There are no private rooms.
-- It runs as one process. Running several needs a Socket.IO adapter such as Redis, sticky sessions, and a shared store for the login rate limit.
+- Direct chats are between two people, there are no private groups. Nothing tells you about a new message unless you have the chat open.
+- There is no password reset, since accounts have no email address.
+- It runs as one process. Running several needs a Socket.IO adapter such as Redis, sticky sessions, and a shared store for the rate limits.
 - Pending messages live in the page, so closing the tab before they are sent loses them.

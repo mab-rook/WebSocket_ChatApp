@@ -1,4 +1,4 @@
-import express, { type Request } from 'express';
+import express, { type Request, type RequestHandler } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import { login, loginForm, logout, register, registerForm } from '../controllers/authController.ts';
 import { ensureGuest } from '../middleware/auth.ts';
@@ -13,17 +13,29 @@ function visitor(req: Request) {
   return ipKeyGenerator((header && req.get(header)) || req.ip || '');
 }
 
+const tooMany: RequestHandler = (req, res) => {
+  res.status(429).render('error', { message: 'Too many attempts, try again later' });
+};
+
 const loginLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
   skipSuccessfulRequests: true,
   keyGenerator: visitor,
-  message: 'Too many attempts, try again later'
+  handler: tooMany
+});
+
+const accountLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  skipFailedRequests: true,
+  keyGenerator: visitor,
+  handler: tooMany
 });
 
 router.get('/login', ensureGuest, loginForm);
 router.get('/register', ensureGuest, registerForm);
-router.post('/register', loginLimit, register);
+router.post('/register', loginLimit, accountLimit, register);
 router.post('/login', loginLimit, login);
 router.post('/logout', logout);
 

@@ -61,7 +61,12 @@ function messageItem(user: string, content: string, timestamp: string | number) 
   const date = new Date(timestamp);
   time.dateTime = date.toISOString();
   time.title = date.toLocaleString();
-  time.textContent = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const today = date.toDateString() === new Date().toDateString();
+  time.textContent = date.toLocaleString([], {
+    ...(!today && { day: 'numeric', month: 'short' }),
+    hour: '2-digit',
+    minute: '2-digit'
+  });
   const body = document.createElement('p');
   body.textContent = content;
   item.append(name, time, body);

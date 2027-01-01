@@ -17,7 +17,7 @@ before(async () => {
 after(() => app?.stop());
 
 test('pages and assets load', async () => {
-  for (const path of ['/auth/login', '/auth/register', '/style.css', '/js/room.js']) {
+  for (const path of ['/auth/login', '/auth/register', '/style.css', '/js/room.js', '/js/password.js']) {
     assert.equal((await app.request(path)).status, 200, path);
   }
   const home = await app.request('/', { cookie });
@@ -54,6 +54,12 @@ test('login needs the right password and ignores query operators', async () => {
   assert.equal((await login({ 'username[$ne]': 'x', password: 'password123' })).status, 401);
 });
 
+test('usernames ignore case', async () => {
+  const form = { username: 'ADA', password: 'password123' };
+  assert.equal((await app.request('/auth/register', { form })).status, 409);
+  assert.equal((await app.request('/auth/login', { form })).status, 302);
+});
+
 test('the password hash stays out of the session', async () => {
   const sessions = await mongoose.connection.collection('sessions').find().toArray();
   assert.ok(sessions.length);
@@ -74,6 +80,41 @@ test('unknown and malformed room ids give a 404', async () => {
   assert.equal((await app.request('/room/nope', { cookie })).status, 404);
   const id = new mongoose.Types.ObjectId();
   assert.equal((await app.request(`/room/${id}`, { cookie })).status, 404);
+});
+
+test('a direct chat is only visible to its two members', async () => {
+  const bob = await app.register('bob');
+  const eve = await app.register('eve');
+  const start = (cookie: string, username: string) =>
+    app.request('/room/direct', { cookie, form: { username } });
+
+  const chat = (await start(cookie, 'bob')).headers.get('location')!;
+  assert.match(chat, /^\/room\/[a-f0-9]{24}$/);
+  assert.equal((await start(bob, 'Ada')).headers.get('location'), chat);
+
+  const see = async (cookie: string) => ({
+    page: (await app.request(chat, { cookie })).status,
+    history: (await app.request(`${chat}/messages`, { cookie })).status,
+    listed: (await (await app.request('/', { cookie })).text()).includes(chat)
+  });
+  assert.deepEqual(await see(cookie), { page: 200, history: 200, listed: true });
+  assert.deepEqual(await see(bob), { page: 200, history: 200, listed: true });
+  assert.deepEqual(await see(eve), { page: 404, history: 404, listed: false });
+
+  assert.match(await (await app.request(chat, { cookie: bob })).text(), /<h2>ada<\/h2>/);
+  assert.equal((await start(cookie, 'nobody')).status, 404);
+  assert.equal((await start(cookie, 'ada')).status, 400);
+  assert.equal((await app.request('/room/direct', { cookie, form: { 'username[$ne]': 'x' } })).status, 404);
+});
+
+test('two people starting the same chat at once share it', async () => {
+  const [carol, dave] = await Promise.all([app.register('carol'), app.register('dave')]);
+  const replies = await Promise.all(Array.from({ length: 10 }, (_, i) =>
+    app.request('/room/direct', i % 2
+      ? { cookie: carol, form: { username: 'dave' } }
+      : { cookie: dave, form: { username: 'carol' } })
+  ));
+  assert.equal(new Set(replies.map((res) => res.headers.get('location'))).size, 1);
 });
 
 test('history pages in both directions without gaps', async () => {
@@ -125,4 +166,19 @@ test('failed logins are limited per visitor', async () => {
     delete process.env.CLIENT_IP_HEADER;
   }
   assert.equal(await attempt({ 'x-real-ip': '203.0.113.1' }), 401);
+});
+
+test('new accounts are limited per visitor', async () => {
+  const register = async (username: string) => (await app.request('/auth/register', {
+    headers: { 'x-real-ip': '203.0.113.3' },
+    form: { username, password: 'password123' }
+  })).status;
+
+  process.env.CLIENT_IP_HEADER = 'x-real-ip';
+  try {
+    for (let i = 0; i < 10; i++) assert.equal(await register(`visitor${i}`), 302);
+    assert.equal(await register('visitor10'), 429);
+  } finally {
+    delete process.env.CLIENT_IP_HEADER;
+  }
 });

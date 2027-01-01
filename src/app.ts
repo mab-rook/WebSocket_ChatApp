@@ -29,8 +29,12 @@ const handleError: ErrorRequestHandler = (err, req, res, next) => {
 };
 
 export async function createServer({ sessionSecret }: { sessionSecret: string }) {
-  // the unique indexes have to exist before the first write
-  await Promise.all([User.init(), Room.init(), Message.init()]);
+  // The unique indexes have to exist before the first write. Syncing also drops
+  // the ones older versions left behind. Usernames used to be case sensitive,
+  // so that index is built first: if two names clash we stop here, with the old
+  // index still in place.
+  await User.createIndexes();
+  await Promise.all([User.syncIndexes(), Room.syncIndexes(), Message.init()]);
 
   const app = express();
   const server = http.createServer(app);

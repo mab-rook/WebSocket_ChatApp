@@ -102,6 +102,10 @@ button:disabled {
   margin-top: 1rem;
 }
 
+.section {
+  margin-top: 2rem;
+}
+
 .rooms {
   margin: 0.5rem 0 0 1.25rem;
 }

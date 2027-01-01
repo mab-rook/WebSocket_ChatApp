@@ -1,7 +1,18 @@
 import mongoose from 'mongoose';
 
+// An open room has a name. A direct chat has two members instead, and a pair
+// built from their ids so the same two people can't end up with two chats.
 const roomSchema = new mongoose.Schema({
-  name: { type: String, required: true, unique: true, trim: true, maxlength: 50 }
-});
+  name: { type: String, trim: true, maxlength: 50 },
+  members: {
+    type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    default: undefined
+  },
+  pair: String
+}, { autoIndex: false });
+
+roomSchema.index({ name: 1 }, { unique: true, sparse: true });
+roomSchema.index({ pair: 1 }, { unique: true, sparse: true });
+roomSchema.index({ members: 1 });
 
 export const Room = mongoose.model('Room', roomSchema);
