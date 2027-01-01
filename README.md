@@ -25,10 +25,6 @@ Node runs the TypeScript in `src` directly, so the server has no build step. The
 
 In production set `NODE_ENV=production` and a long random `SESSION_SECRET`. Session cookies are then only sent over HTTPS, so run it behind a proxy that terminates TLS.
 
-## Deploying
-
-`render.yaml` describes the app for [Render](https://render.com). Create a Blueprint from this repository and enter a `MONGO_URI` when asked, for example from a free MongoDB Atlas cluster. Render generates the session secret and deploys each push to `master` once the tests pass.
-
 ## Tests
 
     npm run typecheck
