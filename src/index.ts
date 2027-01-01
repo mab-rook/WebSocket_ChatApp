@@ -7,7 +7,7 @@ const { MONGO_URI, SESSION_SECRET, PORT = '3000' } = process.env;
 
 async function start() {
   if (!MONGO_URI || !SESSION_SECRET) {
-    throw new Error('MONGO_URI and SESSION_SECRET must be set, see .env.example');
+    throw new Error('MONGO_URI and SESSION_SECRET must be set in .env');
   }
 
   await mongoose.connect(MONGO_URI);

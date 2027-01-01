@@ -8,9 +8,14 @@ With Docker:
 
     docker compose up --build
 
-Without Docker you need Node 24.12 or newer and a running MongoDB:
+Without Docker you need Node 24.12 or newer and a running MongoDB. Create a `.env` file in the project root:
 
-    cp .env.example .env
+    MONGO_URI=mongodb://127.0.0.1:27017/chatapp
+    SESSION_SECRET=any long random string
+    PORT=3000
+
+Then:
+
     npm install
     npm run dev
 
