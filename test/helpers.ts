@@ -12,6 +12,7 @@ interface RequestOptions {
   cookie?: string;
   form?: Record<string, string>;
   accept?: string;
+  headers?: Record<string, string>;
 }
 
 export async function startApp() {
@@ -31,12 +32,13 @@ export async function startApp() {
 
   const request = (
     path: string,
-    { cookie, form, accept = 'text/html' }: RequestOptions = {}
+    { cookie, form, accept = 'text/html', headers }: RequestOptions = {}
   ) => fetch(url + path, {
     method: form ? 'POST' : 'GET',
     redirect: 'manual',
     headers: {
       accept,
+      ...headers,
       ...(cookie && { cookie }),
       ...(form && { 'content-type': 'application/x-www-form-urlencoded' })
     },

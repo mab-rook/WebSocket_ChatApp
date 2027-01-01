@@ -111,3 +111,18 @@ test('history pages in both directions without gaps', async () => {
   const bad = await app.request(`/room/${room._id}/messages?before=x`, { cookie });
   assert.equal(bad.status, 400);
 });
+
+test('failed logins are limited per visitor', async () => {
+  const attempt = async (headers: Record<string, string>) =>
+    (await app.request('/auth/login', { headers, form: { username: 'nobody', password: 'x' } })).status;
+
+  process.env.CLIENT_IP_HEADER = 'x-real-ip';
+  try {
+    for (let i = 0; i < 20; i++) assert.equal(await attempt({ 'x-real-ip': '203.0.113.1' }), 401);
+    assert.equal(await attempt({ 'x-real-ip': '203.0.113.1' }), 429);
+    assert.equal(await attempt({ 'x-real-ip': '203.0.113.2' }), 401);
+  } finally {
+    delete process.env.CLIENT_IP_HEADER;
+  }
+  assert.equal(await attempt({ 'x-real-ip': '203.0.113.1' }), 401);
+});
