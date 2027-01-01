@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { after, before, test } from 'node:test';
+import mongoose from 'mongoose';
+import { Message } from '../src/models/Message.ts';
+import { Room } from '../src/models/Room.ts';
+import { User } from '../src/models/User.ts';
+import type { ChatMessage, MessagePage } from '../types/events.d.ts';
+import { startApp, type TestApp } from './helpers.ts';
+
+let app: TestApp;
+let cookie: string;
+
+before(async () => {
+  app = await startApp();
+  cookie = await app.register('ada');
+});
+after(() => app?.stop());
+
+test('pages and assets load', async () => {
+  for (const path of ['/auth/login', '/auth/register', '/style.css', '/js/room.js']) {
+    assert.equal((await app.request(path)).status, 200, path);
+  }
+  const home = await app.request('/', { cookie });
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /No rooms yet/);
+});
+
+test('guests are sent to login', async () => {
+  const page = await app.request('/');
+  assert.equal(page.status, 302);
+  assert.equal(page.headers.get('location'), '/auth/login');
+
+  const id = new mongoose.Types.ObjectId();
+  const api = await app.request(`/room/${id}/messages`, { accept: 'application/json' });
+  assert.equal(api.status, 401);
+});
+
+test('registration rejects bad input and taken names', async () => {
+  const status = async (username: string, password: string) =>
+    (await app.request('/auth/register', { form: { username, password } })).status;
+
+  assert.equal(await status('a', 'password123'), 400);
+  assert.equal(await status('<b>bob</b>', 'password123'), 400);
+  assert.equal(await status('bob', 'short'), 400);
+  assert.equal(await status('bob', 'x'.repeat(73)), 400);
+  assert.equal(await status('ada', 'password123'), 409);
+});
+
+test('login needs the right password and ignores query operators', async () => {
+  const login = (form: Record<string, string>) => app.request('/auth/login', { form });
+
+  assert.equal((await login({ username: 'ada', password: 'password123' })).status, 302);
+  assert.equal((await login({ username: 'ada', password: 'wrong-password' })).status, 401);
+  assert.equal((await login({ 'username[$ne]': 'x', password: 'password123' })).status, 401);
+});
+
+test('the password hash stays out of the session', async () => {
+  const sessions = await mongoose.connection.collection('sessions').find().toArray();
+  assert.ok(sessions.length);
+  for (const { session } of sessions) assert.doesNotMatch(JSON.stringify(session), /\$2b\$/);
+});
+
+test('rooms can be created once per name', async () => {
+  const create = (name: string) => app.request('/room', { cookie, form: { name } });
+
+  const created = await create('general');
+  assert.equal(created.status, 302);
+  assert.equal((await app.request(created.headers.get('location')!, { cookie })).status, 200);
+  assert.equal((await create('general')).status, 409);
+  assert.equal((await create('   ')).status, 400);
+});
+
+test('unknown and malformed room ids give a 404', async () => {
+  assert.equal((await app.request('/room/nope', { cookie })).status, 404);
+  const id = new mongoose.Types.ObjectId();
+  assert.equal((await app.request(`/room/${id}`, { cookie })).status, 404);
+});
+
+test('history pages in both directions without gaps', async () => {
+  const room = await Room.create({ name: 'history' });
+  const sender = await User.findOne({ username: 'ada' }).orFail();
+  await Message.insertMany(
+    Array.from({ length: 120 }, (_, i) => ({
+      room: room._id,
+      sender: sender._id,
+      content: String(i)
+    }))
+  );
+  const page = async (query: string) => {
+    const res = await app.request(`/room/${room._id}/messages?${query}`, { cookie });
+    return await res.json() as MessagePage;
+  };
+  const contents = (messages: ChatMessage[]) => messages.map((m) => Number(m.content));
+  const range = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => from + i);
+
+  const latest = await page('');
+  assert.deepEqual(contents(latest.messages), range(70, 120));
+  assert.equal(latest.hasMore, true);
+
+  const middle = await page(`before=${latest.messages[0].id}`);
+  assert.deepEqual(contents(middle.messages), range(20, 70));
+
+  const first = await page(`before=${middle.messages[0].id}`);
+  assert.deepEqual(contents(first.messages), range(0, 20));
+  assert.equal(first.hasMore, false);
+
+  const missed = await page(`after=${first.messages.at(-1)!.id}`);
+  assert.deepEqual(contents(missed.messages), range(20, 70));
+  assert.equal(missed.hasMore, true);
+
+  const bad = await app.request(`/room/${room._id}/messages?before=x`, { cookie });
+  assert.equal(bad.status, 400);
+});

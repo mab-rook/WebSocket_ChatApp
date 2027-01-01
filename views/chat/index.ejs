@@ -1,9 +1,17 @@
-<% layout('layout') %>
-<h2>Welcome <%= user.username %>!</h2>
-<h3>Available Chat Rooms</h3>
+<h2>Rooms</h2>
 
-<ul>
-  <% rooms.forEach(room => { %>
-    <li><a href="/room/<%= room._id %>"><%= room.name %></a></li>
-  <% }) %>
-</ul>
+<% if (rooms.length) { %>
+  <ul class="rooms">
+    <% rooms.forEach((room) => { %>
+      <li><a href="/room/<%= room._id %>"><%= room.name %></a></li>
+    <% }) %>
+  </ul>
+<% } else { %>
+  <p class="muted">No rooms yet. Create the first one below.</p>
+<% } %>
+
+<% if (error) { %><p class="error"><%= error %></p><% } %>
+<form action="/room" method="POST" class="row">
+  <input type="text" name="name" placeholder="Room name" aria-label="Room name" maxlength="50" required>
+  <button type="submit">Create room</button>
+</form>

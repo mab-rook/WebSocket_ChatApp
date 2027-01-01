@@ -1,38 +1,21 @@
-<% layout('layout') %>
-<h2>Room: <%= room.name %></h2>
+<div id="room" data-room-id="<%= room._id %>" data-username="<%= user.username %>">
+  <h2><%= room.name %></h2>
+  <p class="muted">Online: <span id="users"></span></p>
 
-<ul id="messages">
-  <% room.messages.forEach(msg => { %>
-    <li><strong><%= msg.sender.username %>:</strong> <%= msg.content %></li>
-  <% }) %>
-</ul>
+  <div id="log" role="log" tabindex="0" aria-label="Messages">
+    <button type="button" id="older" hidden>Load older messages</button>
+    <ul id="messages"></ul>
+    <ul id="pending"></ul>
+  </div>
 
-<form id="form">
-  <input id="input" autocomplete="off" placeholder="Type a message" />
-  <button>Send</button>
-</form>
+  <p id="typing" class="muted"></p>
+  <p id="status" class="muted" role="status">Connecting...</p>
+
+  <form id="form" class="row">
+    <input id="input" autocomplete="off" maxlength="<%= maxLength %>" placeholder="Type a message" aria-label="Message">
+    <button>Send</button>
+  </form>
+</div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script>
-  const socket = io();
-  const roomId = "<%= room._id %>";
-  socket.emit('join-room', roomId);
-
-  const form = document.getElementById('form');
-  const input = document.getElementById('input');
-  const messages = document.getElementById('messages');
-
-  form.addEventListener('submit', function(e) {
-    e.preventDefault();
-    const message = input.value.trim();
-    if (!message) return;
-    socket.emit('private-message', { roomId, message });
-    input.value = '';
-  });
-
-  socket.on('private-message', function(data) {
-    const item = document.createElement('li');
-    item.innerHTML = `<strong>${data.user}:</strong> ${data.message}`;
-    messages.appendChild(item);
-  });
-</script>
+<script type="module" src="/js/room.js"></script>
