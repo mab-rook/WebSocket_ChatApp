@@ -30,7 +30,7 @@ In production set `NODE_ENV=production` and a long random `SESSION_SECRET`. Sess
     npm run typecheck
     npm test
 
-The tests start their own MongoDB, which is downloaded the first time.
+The tests start their own MongoDB, which is downloaded the first time. `test/reconnect.test.ts` also needs Google Chrome installed. It kills the server while two people are chatting, restarts it, and checks that both end up with every message, once and in order.
 
 ## How messages are delivered
 
