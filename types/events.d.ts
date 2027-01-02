@@ -11,6 +11,12 @@ export interface MessagePage {
   hasMore: boolean;
 }
 
+export interface ChatSummary {
+  id: string;
+  name: string;
+  unread: number;
+}
+
 export type Reply<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 export interface ClientToServerEvents {
@@ -19,6 +25,7 @@ export interface ClientToServerEvents {
     payload: { roomId: string; clientId: string; content: string },
     ack: (reply: Reply<{ message: ChatMessage }>) => void
   ) => void;
+  read: (payload: { roomId: string; messageId: string }) => void;
   typing: (roomId: string) => void;
 }
 
@@ -26,4 +33,5 @@ export interface ServerToClientEvents {
   message: (message: ChatMessage) => void;
   typing: (username: string) => void;
   'room-users': (usernames: string[]) => void;
+  chats: (chats: ChatSummary[]) => void;
 }

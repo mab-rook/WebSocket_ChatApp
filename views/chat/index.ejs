@@ -20,16 +20,17 @@
 <h2 class="section">Direct chats</h2>
 <p class="muted">Only you and the other person can read these.</p>
 
-<% if (chats.length) { %>
-  <ul class="rooms">
-    <% chats.forEach((chat) => { %>
-      <li><a href="/room/<%= chat.id %>"><%= chat.name %></a></li>
-    <% }) %>
-  </ul>
-<% } %>
+<ul class="rooms" id="chats">
+  <% chats.forEach((chat) => { %>
+    <li><a href="/room/<%= chat.id %>"><%= chat.name %></a> <strong></strong></li>
+  <% }) %>
+</ul>
 
 <% if (errors.chat) { %><p class="error" role="alert"><%= errors.chat %></p><% } %>
 <form action="/room/direct" method="POST" class="row">
   <input type="text" name="username" placeholder="Username" aria-label="Username" maxlength="20" autocapitalize="none" required>
   <button type="submit">Start chat</button>
 </form>
+
+<script src="/socket.io/socket.io.js"></script>
+<script type="module" src="/js/home.js"></script>

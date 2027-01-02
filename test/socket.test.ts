@@ -4,7 +4,7 @@ import mongoose from 'mongoose';
 import { Message } from '../src/models/Message.ts';
 import { Room } from '../src/models/Room.ts';
 import { User } from '../src/models/User.ts';
-import type { ServerToClientEvents } from '../types/events.d.ts';
+import type { ChatSummary, ServerToClientEvents } from '../types/events.d.ts';
 import type { Socket } from 'socket.io-client';
 import { startApp, type ChatSocket, type TestApp } from './helpers.ts';
 
@@ -23,17 +23,34 @@ const next = <E extends keyof ServerToClientEvents>(socket: ChatSocket, event: E
     untyped(socket).once(event as string, resolve);
   });
 
+async function directChat() {
+  const [a, b] = await User.find({ username: { $in: ['ada', 'bob'] } });
+  return (await Room.create({ members: [a._id, b._id], pair: `test ${count}` })).id as string;
+}
+
+// waits until the server reports this count for the current room
+const unread = (socket: ChatSocket, expected: number) => new Promise<void>((resolve) => {
+  socket.on('chats', function check(chats) {
+    if (chats.find((chat) => chat.id === roomId)?.unread !== expected) return;
+    socket.off('chats', check);
+    resolve();
+  });
+});
+
 const join = (socket: ChatSocket) => socket.timeout(2000).emitWithAck('join-room', { roomId });
 const send = (socket: ChatSocket, content: string, clientId = `id-${++count}`) =>
   socket.timeout(2000).emitWithAck('send-message', { roomId, content, clientId });
 
 before(async () => {
   app = await startApp();
-  cookies = { ada: await app.register('ada'), bob: await app.register('bob') };
 });
 after(() => app?.stop());
 
 beforeEach(async () => {
+  // new accounts every time, because the message limit is counted per user
+  await User.deleteMany();
+  await User.create(['ada', 'bob'].map((username) => ({ username, password: 'password123' })));
+  cookies = { ada: await app.login('ada'), bob: await app.login('bob') };
   roomId = (await Room.create({ name: `room ${++count}` })).id;
   [ada, bob] = await Promise.all([app.open(cookies.ada), app.open(cookies.bob)]);
 });
@@ -115,8 +132,7 @@ test('flooding a room is throttled', async () => {
 });
 
 test('outsiders can not join, write to or hear a direct chat', async () => {
-  const [a, b] = await User.find({ username: { $in: ['ada', 'bob'] } });
-  roomId = (await Room.create({ members: [a._id, b._id], pair: `test ${count}` })).id;
+  roomId = await directChat();
   const eve = await app.open(await app.register('eve'));
   const heard: string[] = [];
   eve.on('message', (message) => heard.push(message.content));
@@ -131,6 +147,82 @@ test('outsiders can not join, write to or hear a direct chat', async () => {
   assert.ok(!(await send(eve, 'still here')).ok);
   assert.deepEqual(heard, []);
   eve.close();
+});
+
+test('unread messages are counted until they are read', { timeout: 10_000 }, async () => {
+  roomId = await directChat();
+  await join(ada);
+
+  // bob only has the home page open
+  let counted = unread(bob, 2);
+  const first = await send(ada, 'one');
+  const second = await send(ada, 'two');
+  assert.ok(first.ok && second.ok);
+  await counted;
+
+  // a second tab gets the same count when it connects, and both hear when it is read
+  let greeted: Promise<void>;
+  const tab = await app.open(cookies.bob, (socket) => { greeted = unread(socket, 2); });
+  await greeted!;
+  await join(tab);
+  const read = (messageId: string) =>
+    (untyped(tab).timeout(2000).emitWithAck('read', { roomId, messageId }));
+
+  counted = unread(bob, 1);
+  assert.ok((await read(first.message.id)).ok);
+  await counted;
+  const cleared = Promise.all([unread(bob, 0), unread(tab, 0)]);
+  await read(second.message.id);
+  await cleared;
+
+  // a slower tab reporting an older message doesn't bring it back
+  await read(first.message.id);
+  counted = unread(bob, 1);
+  await send(ada, 'three');
+  await counted;
+  tab.close();
+});
+
+test('your own messages and open rooms are not counted', { timeout: 10_000 }, async () => {
+  const open = roomId;
+  await Promise.all([join(ada), join(bob)]);
+  await send(ada, 'to everyone');
+  roomId = await directChat();
+  await join(ada);
+  await send(ada, 'to bob');
+
+  const lists = await Promise.all([cookies.ada, cookies.bob].map(async (cookie) => {
+    let greeting: Promise<ChatSummary[]>;
+    const socket = await app.open(cookie, (socket) => { greeting = next(socket, 'chats'); });
+    const chats = await greeting!;
+    socket.close();
+    assert.ok(!chats.some((chat) => chat.id === open));
+    return chats.find((chat) => chat.id === roomId);
+  }));
+  assert.deepEqual(lists, [
+    { id: roomId, name: 'bob', unread: 0 },
+    { id: roomId, name: 'ada', unread: 1 }
+  ]);
+});
+
+test('only messages from a chat you are in can be marked as read', async () => {
+  await join(ada);
+  const elsewhere = await send(ada, 'in an open room');
+  assert.ok(elsewhere.ok);
+  roomId = await directChat();
+  await join(ada);
+  const message = await send(ada, 'hi');
+  assert.ok(message.ok);
+
+  const read = (messageId: unknown) => untyped(bob).timeout(2000).emitWithAck('read', { roomId, messageId });
+  assert.deepEqual(await read(message.message.id), { ok: false, error: 'Join the room first' });
+  await join(bob);
+  assert.equal((await read({ $gt: '' })).ok, false);
+  await read(elsewhere.message.id);
+  await read('f'.repeat(24));
+  assert.equal((await Room.findById(roomId).orFail()).lastRead, undefined);
+  await read(message.message.id);
+  assert.equal((await Room.findById(roomId).orFail()).lastRead?.size, 1);
 });
 
 test('a socket closes when its session runs out', { timeout: 10_000 }, async () => {

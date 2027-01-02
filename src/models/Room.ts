@@ -8,7 +8,9 @@ const roomSchema = new mongoose.Schema({
     type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     default: undefined
   },
-  pair: String
+  pair: String,
+  // for each member, by user id, the newest message from the other one they have seen
+  lastRead: { type: Map, of: mongoose.Schema.Types.ObjectId }
 }, { autoIndex: false });
 
 roomSchema.index({ name: 1 }, { unique: true, sparse: true });

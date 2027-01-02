@@ -1,4 +1,5 @@
 import type { AddressInfo } from 'node:net';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 import { io as connect, type Socket } from 'socket.io-client';
@@ -13,6 +14,18 @@ interface RequestOptions {
   form?: Record<string, string>;
   accept?: string;
   headers?: Record<string, string>;
+}
+
+export async function eventually(check: () => Promise<void>) {
+  const deadline = Date.now() + 20_000;
+  while (true) {
+    try {
+      return await check();
+    } catch (err) {
+      if (Date.now() > deadline) throw err;
+      await sleep(100);
+    }
+  }
 }
 
 export async function startApp() {
@@ -52,12 +65,17 @@ export async function startApp() {
   const register = (username: string) => enter('/auth/register', username);
   const login = (username: string) => enter('/auth/login', username);
 
-  const open = (cookie?: string) => new Promise<ChatSocket>((resolve, reject) => {
+  // `listen` is for events the server sends right after connecting
+  const open = (
+    cookie?: string,
+    listen?: (socket: ChatSocket) => void
+  ) => new Promise<ChatSocket>((resolve, reject) => {
     const socket: ChatSocket = connect(url, {
       forceNew: true,
       reconnection: false,
       extraHeaders: cookie ? { cookie } : {}
     });
+    listen?.(socket);
     socket.once('connect', () => resolve(socket));
     socket.once('connect_error', (err) => {
       socket.close();
@@ -70,5 +88,5 @@ export async function startApp() {
     await stopMongo();
   };
 
-  return { request, register, login, open, stop };
+  return { url, request, register, login, open, stop };
 }

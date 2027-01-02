@@ -4,7 +4,7 @@ Chat rooms built in TypeScript with Express, Socket.IO, MongoDB and EJS. Users r
 
 **Live demo: https://websocket-chatapp-production-c51b70f3.up.railway.app**
 
-Register with any username, no email needed. Open it in two browsers to see messages, typing and the online list update live.
+Register with any username, no email needed. Open it in two browsers to see messages, typing, unread counts and the online list update live.
 
 ## Running it
 
@@ -50,7 +50,7 @@ MongoDB refuses to build indexes with less than 500 MB of free disk. On a small 
     npm run typecheck
     npm test
 
-The tests start their own MongoDB, which is downloaded the first time. `test/reconnect.test.ts` also needs Google Chrome installed. It kills the server while two people are chatting, restarts it, and checks that both end up with every message, once and in order.
+The tests start their own MongoDB, which is downloaded the first time. `test/reconnect.test.ts` and `test/unread.test.ts` also need Google Chrome installed. The first one kills the server while two people are chatting, restarts it, and checks that both end up with every message, once and in order.
 
 ## How messages are delivered
 
@@ -62,6 +62,12 @@ The tests start their own MongoDB, which is downloaded the first time. `test/rec
 Mongo ids from different processes are only ordered to the second, so step 4 starts ten seconds before the last known message instead of exactly at it.
 
 History is loaded 50 messages at a time using the message id as the cursor and an index on room and id, so old pages cost the same as new ones.
+
+## Unread counts
+
+Each direct chat remembers, for each of the two people, the newest message they have seen. The unread count is the number of messages from the other person after that one, so it can't drift and needs no counter to keep in step. Counting stops at 100 and shows as 99+.
+
+A message counts as seen when the chat is open, the tab is visible and the list is scrolled to the bottom. The server sends new counts to every tab the user has open, and the full list each time a tab connects, which covers anything missed while offline. Open rooms have no unread counts.
 
 ## Who can read what
 
@@ -77,16 +83,19 @@ These are typed in `types/events.d.ts`, which the server and the browser both us
 | --- | --- | --- |
 | `join-room` | client to server, acked | `{ roomId }` |
 | `send-message` | client to server, acked | `{ roomId, clientId, content }` |
+| `read` | client to server | `{ roomId, messageId }` |
 | `typing` | client to server | `roomId` |
 | `message` | server to client | `{ id, roomId, user, content, timestamp }` |
 | `typing` | server to client | `username` |
 | `room-users` | server to client | `[username]` |
+| `chats` | server to client | `[{ id, name, unread }]` |
 
 Acks are `{ ok: true, ... }` or `{ ok: false, error }`.
 
 ## Limits
 
-- Direct chats are between two people, there are no private groups. Nothing tells you about a new message unless you have the chat open.
+- Direct chats are between two people, there are no private groups.
+- There are no notifications outside the app, unread counts only show while a page is open.
 - There is no password reset, since accounts have no email address.
 - It runs as one process. Running several needs a Socket.IO adapter such as Redis, sticky sessions, and a shared store for the rate limits.
 - Pending messages live in the page, so closing the tab before they are sent loses them.

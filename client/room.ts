@@ -1,14 +1,6 @@
-import type { io as connect, Socket } from 'socket.io-client';
-import type {
-  ChatMessage,
-  ClientToServerEvents,
-  MessagePage,
-  Reply,
-  ServerToClientEvents
-} from '../types/events.d.ts';
-
-// comes from the /socket.io/socket.io.js script tag
-declare const io: typeof connect;
+import type { ChatMessage, MessagePage, Reply } from '../types/events.d.ts';
+import { socket } from './socket.js';
+import { watchUnread } from './unread.js';
 
 interface OutgoingMessage {
   content: string;
@@ -26,6 +18,7 @@ function find<T extends HTMLElement>(id: string, type: new () => T): T {
 const room = find('room', HTMLDivElement);
 const roomId = room.dataset.roomId!;
 const username = room.dataset.username!;
+const direct = room.dataset.direct === 'true';
 const log = find('log', HTMLDivElement);
 const list = find('messages', HTMLUListElement);
 const pendingList = find('pending', HTMLUListElement);
@@ -36,7 +29,6 @@ const statusLine = find('status', HTMLParagraphElement);
 const typingLine = find('typing', HTMLParagraphElement);
 const users = find('users', HTMLSpanElement);
 
-const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io();
 const outbox = new Map<string, OutgoingMessage>();
 const typing = new Map<string, number>();
 
@@ -46,10 +38,23 @@ let cursor: string | null = null;
 let synced = false;
 let lastTyped = 0;
 
+// newest message from the other person, and the newest one we reported as read
+let incoming = '';
+let reported = '';
+
+const atBottom = () => log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+const isReading = () => !document.hidden && atBottom();
+
 function keepScroll(change: () => void) {
-  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  const follow = atBottom();
   change();
-  if (atBottom) log.scrollTop = log.scrollHeight;
+  if (follow) log.scrollTop = log.scrollHeight;
+}
+
+function markRead() {
+  if (!direct || !synced || incoming <= reported || !isReading()) return;
+  reported = incoming;
+  socket.emit('read', { roomId, messageId: incoming });
 }
 
 function messageItem(user: string, content: string, timestamp: string | number) {
@@ -83,6 +88,7 @@ function addMessage({ id, user, content, timestamp }: ChatMessage) {
     previous = previous.previousElementSibling as HTMLElement | null;
   }
   if (previous?.dataset.id === id) return;
+  if (user !== username && id > incoming) incoming = id;
   const item = messageItem(user, content, timestamp);
   item.dataset.id = id;
   list.insertBefore(item, next);
@@ -151,6 +157,7 @@ async function enterRoom() {
   if (last) advance(last.dataset.id!);
   synced = true;
   statusLine.textContent = '';
+  markRead();
   for (const clientId of [...outbox.keys()]) await deliver(clientId);
 }
 
@@ -253,21 +260,25 @@ function stopTyping(name: string) {
 
 socket.on('connect', enterRoom);
 
-socket.on('disconnect', (reason) => {
+socket.on('disconnect', () => {
   synced = false;
+  // the last report may not have made it
+  reported = '';
   statusLine.textContent = 'Connection lost, reconnecting...';
-  // socket.io only reconnects by itself when the server didn't hang up
-  if (reason === 'io server disconnect') socket.connect();
 });
 
-socket.on('connect_error', (err) => {
-  if (err.message === 'unauthorized') location.href = '/auth/login';
-  else statusLine.textContent = 'Connection lost, reconnecting...';
+socket.on('connect_error', () => {
+  statusLine.textContent = 'Connection lost, reconnecting...';
 });
+
+watchUnread((id) => id === roomId && isReading());
+log.addEventListener('scroll', markRead);
+document.addEventListener('visibilitychange', markRead);
 
 socket.on('message', (message) => {
   keepScroll(() => addMessage(message));
   if (synced) advance(message.id);
+  markRead();
   stopTyping(message.user);
 });
 

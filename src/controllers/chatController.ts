@@ -2,7 +2,7 @@ import type { Request, RequestHandler, Response } from 'express';
 import { isDuplicateKey, isId } from '../db.ts';
 import { Room } from '../models/Room.ts';
 import { getPage, MAX_LENGTH } from '../services/messages.ts';
-import { canEnter, findRoom, listRooms, openChat } from '../services/rooms.ts';
+import { enter, findRoom, listRooms, openChat } from '../services/rooms.ts';
 
 async function renderHome(
   req: Request,
@@ -61,7 +61,7 @@ export const messages: RequestHandler = async (req, res) => {
     res.status(400).json({ error: 'Invalid id' });
     return;
   }
-  if (!(await canEnter(id, req.session.user!))) {
+  if (!(await enter(id, req.session.user!))) {
     res.status(404).json({ error: 'Room not found' });
     return;
   }

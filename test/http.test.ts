@@ -17,7 +17,7 @@ before(async () => {
 after(() => app?.stop());
 
 test('pages and assets load', async () => {
-  for (const path of ['/auth/login', '/auth/register', '/style.css', '/js/room.js', '/js/password.js']) {
+  for (const path of ['/auth/login', '/auth/register', '/style.css', '/js/room.js', '/js/home.js', '/js/password.js']) {
     assert.equal((await app.request(path)).status, 200, path);
   }
   const home = await app.request('/', { cookie });

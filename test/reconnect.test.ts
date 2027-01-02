@@ -4,13 +4,13 @@ import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose, { type Types } from 'mongoose';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { Message } from '../src/models/Message.ts';
 import { Room } from '../src/models/Room.ts';
 import { User } from '../src/models/User.ts';
+import { eventually } from './helpers.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const password = 'password123';
@@ -49,18 +49,6 @@ async function killServer() {
   const exited = once(server, 'exit');
   server.kill('SIGKILL');
   await exited;
-}
-
-async function eventually(check: () => Promise<void>) {
-  const deadline = Date.now() + 20_000;
-  while (true) {
-    try {
-      return await check();
-    } catch (err) {
-      if (Date.now() > deadline) throw err;
-      await sleep(100);
-    }
-  }
 }
 
 async function openRoom(username: string, roomId: string) {

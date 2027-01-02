@@ -1,7 +1,7 @@
 import type { DefaultEventsMap, Server } from 'socket.io';
 import { isId } from '../db.ts';
 import { MAX_LENGTH, saveMessage } from '../services/messages.ts';
-import { canEnter } from '../services/rooms.ts';
+import { countUnread, enter, markRead } from '../services/rooms.ts';
 import type { ClientToServerEvents, Reply, ServerToClientEvents } from '../../types/events.d.ts';
 import type { SessionUser } from '../../types/session.d.ts';
 
@@ -37,7 +37,7 @@ class Rejected extends Error {}
 // client always hears back. Payloads are unknown because the event types only
 // hold for our own client, anyone can send anything.
 function handle<T extends object>(fn: (payload: Record<string, unknown>) => Promise<T>) {
-  return async (payload: unknown, ack: (reply: Reply<T>) => void) => {
+  return async (payload: unknown, ack?: (reply: Reply<T>) => void) => {
     const reply = typeof ack === 'function' ? ack : () => {};
     try {
       reply({ ok: true, ...(await fn((payload ?? {}) as Record<string, unknown>)) });
@@ -63,23 +63,45 @@ export function setupChat(io: ChatServer) {
     io.to(roomId).emit('room-users', [...names].sort());
   }
 
+  // Goes to every tab the user has open, whatever page it is on. One at a time
+  // per user, otherwise an older count could overtake a newer one.
+  const counting = new Map<string, Promise<void>>();
+
+  function sendUnread(userId: string, roomId?: string) {
+    const job = (counting.get(userId) ?? Promise.resolve())
+      .then(async () => {
+        io.to(`user:${userId}`).emit('chats', await countUnread(userId, roomId));
+      })
+      .catch(console.error)
+      .finally(() => {
+        if (counting.get(userId) === job) counting.delete(userId);
+      });
+    counting.set(userId, job);
+  }
+
   io.on('connection', (socket) => {
     const { user } = socket.data;
     const { session } = socket.request;
-    const joined = new Set<string>();
+    // room id to the ids of its members, which never change
+    const joined = new Map<string, string[]>();
 
     // lets logout close every tab that shares the session
     socket.join(`session:${session.id}`);
+
+    // The full list on every connection makes up for whatever was missed
+    socket.join(`user:${user._id}`);
+    sendUnread(user._id);
 
     // The session is only read when a socket connects, so one left open would
     // outlive it. The browser reconnects by itself if it is still logged in.
     const expiry = setTimeout(() => socket.disconnect(), session.cookie.maxAge!);
 
     socket.on('join-room', handle(async ({ roomId }) => {
-      if (!isId(roomId) || !(await canEnter(roomId, user))) throw new Rejected('Room not found');
+      const members = isId(roomId) && await enter(roomId, user);
+      if (!members) throw new Rejected('Room not found');
       if (socket.connected) {
         socket.join(roomId);
-        joined.add(roomId);
+        joined.set(roomId, members);
         await sendUserList(roomId);
       }
       return {};
@@ -97,8 +119,20 @@ export function setupChat(io: ChatServer) {
       if (!allowMessage(user._id)) throw new Rejected('You are sending messages too fast');
 
       const { message, created } = await saveMessage({ roomId, user, content: text, clientId });
-      if (created) socket.to(roomId).emit('message', message);
+      if (created) {
+        socket.to(roomId).emit('message', message);
+        for (const member of joined.get(roomId)!) {
+          if (member !== user._id) sendUnread(member, roomId);
+        }
+      }
       return { message };
+    }));
+
+    socket.on('read', handle(async ({ roomId, messageId }) => {
+      if (!isId(roomId) || !joined.has(roomId)) throw new Rejected('Join the room first');
+      if (!isId(messageId)) throw new Rejected('Invalid messageId');
+      if (await markRead(roomId, user._id, messageId)) sendUnread(user._id, roomId);
+      return {};
     }));
 
     socket.on('typing', (roomId) => {
@@ -107,7 +141,7 @@ export function setupChat(io: ChatServer) {
 
     socket.on('disconnect', () => {
       clearTimeout(expiry);
-      for (const roomId of joined) sendUserList(roomId).catch(console.error);
+      for (const roomId of joined.keys()) sendUserList(roomId).catch(console.error);
     });
   });
 }
