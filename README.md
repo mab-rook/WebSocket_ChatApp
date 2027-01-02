@@ -31,19 +31,19 @@ In production set `NODE_ENV=production` and a long random `SESSION_SECRET`. Sess
 
 ## Deploying
 
-The demo runs on [Railway](https://railway.com), which builds the `Dockerfile` and deploys `master` once the tests pass. The app service needs these variables:
+The demo runs on [Railway](https://railway.com), which builds the `Dockerfile` and deploys `master` once the tests pass. The database is a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster in the same part of Europe. The app needs these variables:
 
 | Variable | Value |
 | --- | --- |
 | `NODE_ENV` | `production` |
 | `SESSION_SECRET` | a long random string |
-| `MONGO_URI` | `${{MongoDB.MONGO_URL}}/chatapp?authSource=admin` |
+| `MONGO_URI` | `mongodb+srv://user:password@cluster.mongodb.net/chatapp` |
 | `PORT` | `3000` |
 | `CLIENT_IP_HEADER` | `x-real-ip` |
 
 `CLIENT_IP_HEADER` names the header that holds the visitor's address, which the login limit counts by. Leave it out on hosts that don't overwrite that header themselves, otherwise anyone can fake it.
 
-MongoDB refuses to build indexes with less than 500 MB of free disk. On a small volume, add `--setParameter indexBuildMinAvailableDiskSpaceMB=50` to its start command.
+The database user only needs `readWrite` on `chatapp`. The app has no fixed outgoing address on Railway, so the Atlas access list has to allow any address, and a long random password is what keeps others out. Atlas pauses a free cluster after 30 days without a connection.
 
 ## Tests
 
