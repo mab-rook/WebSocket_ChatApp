@@ -57,7 +57,7 @@ async function openRoom(username: string, roomId: string) {
   await page.goto('/auth/login');
   await page.fill('#username', username);
   await page.fill('#password', password);
-  await page.click('main button');
+  await page.click('button[type=submit]');
   await page.waitForURL('/');
   await page.goto(`/room/${roomId}`);
   await connected(page);

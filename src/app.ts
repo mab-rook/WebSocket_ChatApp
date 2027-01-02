@@ -7,6 +7,7 @@ import expressLayouts from 'express-ejs-layouts';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 import { Server } from 'socket.io';
+import { avatar } from '../shared/avatar.ts';
 import { Message } from './models/Message.ts';
 import { Room } from './models/Room.ts';
 import { User } from './models/User.ts';
@@ -53,6 +54,7 @@ export async function createServer({ sessionSecret }: { sessionSecret: string })
   app.set('view engine', 'ejs');
   app.set('views', path.join(root, 'views'));
   app.set('layout', 'layout');
+  app.locals.avatar = avatar;
 
   app.use(helmet({
     contentSecurityPolicy: {

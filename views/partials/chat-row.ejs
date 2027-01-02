@@ -1,0 +1,11 @@
+<% const isCurrent = chat.id === current; %>
+<% const unread = chat.unread > 99 ? '99+' : chat.unread; %>
+<li>
+  <a class="row" href="/room/<%= chat.id %>"<% if (isCurrent) { %> aria-current="page"<% } %>>
+    <%- include('avatar', { name: chat.name, open: false }) %>
+    <span class="row-name"><%= chat.name %></span>
+    <time class="row-time"<% if (chat.last) { %> datetime="<%= chat.last.timestamp %>"<% } %>></time>
+    <span class="row-last"><%= chat.last ? (chat.last.mine ? 'You: ' : '') + chat.last.content : 'No messages yet' %></span>
+    <span class="badge" role="img" aria-label="<%= unread %> unread"<% if (!chat.unread || isCurrent) { %> hidden<% } %>><%= unread %></span>
+  </a>
+</li>

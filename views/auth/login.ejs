@@ -1,12 +1,24 @@
-<h2>Login</h2>
-<% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
-<form action="/auth/login" method="POST">
-  <label for="username">Username</label>
-  <input type="text" id="username" name="username" value="<%= username %>" autocomplete="username" autocapitalize="none" required>
-  <label for="password">Password</label>
-  <input type="password" id="password" name="password" autocomplete="current-password" required>
-  <label hidden><input type="checkbox" id="show-password"> Show password</label>
-  <button type="submit">Login</button>
-</form>
+<div class="auth">
+  <main>
+    <%- include('../partials/brand') %>
+    <div>
+      <h1>Good to have you back</h1>
+      <p class="lead">Log in and pick up where you left off.</p>
+      <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+      <form action="/auth/login" method="POST">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="<%= username %>" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="password">Password</label>
+        <div class="password">
+          <input type="password" id="password" name="password" autocomplete="current-password" required>
+          <button type="button" id="show-password" class="quiet" aria-pressed="false" hidden>Show</button>
+        </div>
+        <button type="submit">Log in</button>
+      </form>
+    </div>
+    <p>New here? <a href="/auth/register">Create an account</a></p>
+  </main>
+  <%- include('../partials/scene') %>
+</div>
 
-<script type="module" src="/js/password.js"></script>
+<script type="module" src="/js/client/password.js"></script>

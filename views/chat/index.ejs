@@ -1,36 +1,31 @@
-<h2>Rooms</h2>
-<p class="muted">Open to everyone.</p>
+<div class="shell" data-view="<%= view %>">
+  <%- include('../partials/sidebar') %>
 
-<% if (rooms.length) { %>
-  <ul class="rooms">
-    <% rooms.forEach((room) => { %>
-      <li><a href="/room/<%= room.id %>"><%= room.name %></a></li>
-    <% }) %>
-  </ul>
-<% } else { %>
-  <p>No rooms yet. Create the first one below.</p>
-<% } %>
+  <main class="pane start">
+    <% if (!empty) { %><a class="back" href="/" aria-label="All chats"><%- include('../partials/icon', { name: 'back' }) %></a><% } %>
+    <h1>Who do you want to talk to?</h1>
 
-<% if (errors.room) { %><p class="error" role="alert"><%= errors.room %></p><% } %>
-<form action="/room" method="POST" class="row">
-  <input type="text" name="name" placeholder="Room name" aria-label="Room name" maxlength="50" required>
-  <button type="submit">Create room</button>
-</form>
+    <div class="cards">
+      <form action="/room/direct" method="POST">
+        <h2>Message someone</h2>
+        <p>Only the two of you can read it.</p>
+        <label for="to">Their username</label>
+        <input type="text" id="to" name="username" maxlength="20" autocapitalize="none" autocomplete="off" spellcheck="false" required>
+        <% if (errors.chat) { %><p class="error" role="alert"><%= errors.chat %></p><% } %>
+        <button type="submit">Start chat</button>
+      </form>
 
-<h2 class="section">Direct chats</h2>
-<p class="muted">Only you and the other person can read these.</p>
-
-<ul class="rooms" id="chats">
-  <% chats.forEach((chat) => { %>
-    <li><a href="/room/<%= chat.id %>"><%= chat.name %></a> <strong></strong></li>
-  <% }) %>
-</ul>
-
-<% if (errors.chat) { %><p class="error" role="alert"><%= errors.chat %></p><% } %>
-<form action="/room/direct" method="POST" class="row">
-  <input type="text" name="username" placeholder="Username" aria-label="Username" maxlength="20" autocapitalize="none" required>
-  <button type="submit">Start chat</button>
-</form>
+      <form action="/room" method="POST">
+        <h2>Open a room</h2>
+        <p>Anyone with an account can join and read it.</p>
+        <label for="room-name">Room name</label>
+        <input type="text" id="room-name" name="name" maxlength="50" autocomplete="off" required>
+        <% if (errors.room) { %><p class="error" role="alert"><%= errors.room %></p><% } %>
+        <button type="submit">Create room</button>
+      </form>
+    </div>
+  </main>
+</div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script type="module" src="/js/home.js"></script>
+<script type="module" src="/js/client/home.js"></script>

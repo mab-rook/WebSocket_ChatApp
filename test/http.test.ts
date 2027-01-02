@@ -17,18 +17,23 @@ before(async () => {
 after(() => app?.stop());
 
 test('pages and assets load', async () => {
-  for (const path of ['/auth/login', '/auth/register', '/style.css', '/js/room.js', '/js/home.js', '/js/password.js']) {
-    assert.equal((await app.request(path)).status, 200, path);
-  }
+  const paths = [
+    '/auth/login', '/auth/register', '/style.css', '/icon.svg', '/fonts/inter.woff2',
+    '/js/client/room.js', '/js/client/home.js', '/js/client/password.js', '/js/shared/avatar.js'
+  ];
+  for (const path of paths) assert.equal((await app.request(path)).status, 200, path);
+
   const home = await app.request('/', { cookie });
   assert.equal(home.status, 200);
-  assert.match(await home.text(), /No rooms yet/);
+  assert.match(await home.text(), /Press New to open the first one/);
 });
 
 test('guests are sent to login', async () => {
-  const page = await app.request('/');
-  assert.equal(page.status, 302);
-  assert.equal(page.headers.get('location'), '/auth/login');
+  for (const path of ['/', '/new']) {
+    const page = await app.request(path);
+    assert.equal(page.status, 302);
+    assert.equal(page.headers.get('location'), '/auth/login');
+  }
 
   const id = new mongoose.Types.ObjectId();
   const api = await app.request(`/room/${id}/messages`, { accept: 'application/json' });
@@ -101,7 +106,7 @@ test('a direct chat is only visible to its two members', async () => {
   assert.deepEqual(await see(bob), { page: 200, history: 200, listed: true });
   assert.deepEqual(await see(eve), { page: 404, history: 404, listed: false });
 
-  assert.match(await (await app.request(chat, { cookie: bob })).text(), /<h2>ada<\/h2>/);
+  assert.match(await (await app.request(chat, { cookie: bob })).text(), /<h1>ada<\/h1>/);
   assert.equal((await start(cookie, 'nobody')).status, 404);
   assert.equal((await start(cookie, 'ada')).status, 400);
   assert.equal((await app.request('/room/direct', { cookie, form: { 'username[$ne]': 'x' } })).status, 404);

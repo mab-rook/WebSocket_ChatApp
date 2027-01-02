@@ -8,6 +8,7 @@ import type { SessionUser } from '../../types/session.d.ts';
 
 // The page shows 99+ from here on, so there is no point in counting further
 const MAX_UNREAD = 100;
+const PREVIEW_LENGTH = 100;
 
 interface Member {
   _id: Types.ObjectId;
@@ -49,18 +50,11 @@ export async function findRoom(id: unknown, user: SessionUser) {
 }
 
 export async function listRooms(user: SessionUser) {
-  const [open, direct] = await Promise.all([
+  const [open, chats] = await Promise.all([
     Room.find({ members: { $exists: false } }, 'name').sort({ name: 1 }).lean(),
-    Room.find({ members: user._id }, 'members')
-      .populate<{ members: Member[] }>('members', 'username')
-      .lean()
+    listChats(user._id)
   ]);
-  return {
-    rooms: open.map(({ _id, name }) => describe({ _id, name }, user._id)),
-    chats: direct
-      .map((room) => describe(room, user._id))
-      .sort((a, b) => a.name.localeCompare(b.name))
-  };
+  return { rooms: open.map(({ _id, name }) => describe({ _id, name }, user._id)), chats };
 }
 
 // Returns the id of the chat with that person, or null if there is no such user
@@ -76,20 +70,36 @@ export async function openChat(user: SessionUser, username: string) {
   return chat._id.toString();
 }
 
-// All direct chats of a user with their unread counts, or just the one
-export async function countUnread(userId: string, roomId?: string): Promise<ChatSummary[]> {
+// What the chat list shows for a user's direct chats, or just for the one.
+// The latest comes first.
+export async function listChats(userId: string, roomId?: string): Promise<ChatSummary[]> {
   const chats = await Room.find({ members: userId, ...(roomId && { _id: roomId }) })
     .populate<{ members: Member[] }>('members', 'username')
     .lean<(StoredRoom & { lastRead?: Record<string, Types.ObjectId> })[]>();
 
-  return Promise.all(chats.map(async (chat) => {
+  const list = await Promise.all(chats.map(async (chat) => {
     const seen = chat.lastRead?.[userId];
-    const unread = await Message.countDocuments(
-      { room: chat._id, sender: { $ne: userId }, ...(seen && { _id: { $gt: seen } }) },
-      { limit: MAX_UNREAD }
-    );
-    return { ...describe(chat, userId), unread };
+    const [unread, last] = await Promise.all([
+      Message.countDocuments(
+        { room: chat._id, sender: { $ne: userId }, ...(seen && { _id: { $gt: seen } }) },
+        { limit: MAX_UNREAD }
+      ),
+      Message.findOne({ room: chat._id }, 'content sender timestamp').sort({ _id: -1 }).lean()
+    ]);
+    return {
+      order: (last ?? chat)._id.toString(),
+      summary: {
+        ...describe(chat, userId),
+        unread,
+        last: last && {
+          content: last.content.slice(0, PREVIEW_LENGTH),
+          mine: last.sender.toString() === userId,
+          timestamp: last.timestamp.toISOString()
+        }
+      }
+    };
   }));
+  return list.sort((a, b) => (a.order < b.order ? 1 : -1)).map(({ summary }) => summary);
 }
 
 // Returns whether anything changed. $max keeps a slower tab from moving the

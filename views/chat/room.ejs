@@ -1,21 +1,43 @@
-<div id="room" data-room-id="<%= room.id %>" data-username="<%= user.username %>" data-direct="<%= room.direct %>">
-  <h2><%= room.name %></h2>
-  <p class="muted">Online: <span id="users"></span></p>
+<div class="shell" data-view="pane">
+  <%- include('../partials/sidebar') %>
 
-  <div id="log" role="log" tabindex="0" aria-label="Messages">
-    <button type="button" id="older" hidden>Load older messages</button>
-    <ul id="messages"></ul>
-    <ul id="pending"></ul>
-  </div>
+  <main id="room" class="pane chat<%= room.direct ? ' direct' : '' %>" data-room-id="<%= room.id %>" data-username="<%= user.username %>" data-direct="<%= room.direct %>">
+    <header class="chat-top">
+      <a class="back" href="/" aria-label="All chats"><%- include('../partials/icon', { name: 'back' }) %><span class="badge total" hidden></span></a>
+      <%- include('../partials/avatar', { name: room.name, open: !room.direct }) %>
+      <h1><%= room.name %></h1>
+      <% if (room.direct) { %>
+        <p id="presence" class="presence" hidden></p>
+      <% } else { %>
+        <button type="button" id="presence" class="presence" popovertarget="people" hidden></button>
+        <div id="people" popover>
+          <h2>In this room now</h2>
+          <ul></ul>
+        </div>
+      <% } %>
+    </header>
 
-  <p id="typing" class="muted"></p>
-  <p id="status" class="muted" role="status">Connecting...</p>
+    <div id="log" role="log" tabindex="0" aria-label="Messages">
+      <div id="beginning" hidden>
+        <%- include('../partials/avatar', { name: room.name, open: !room.direct }) %>
+        <p><strong>This is the start of <%= room.direct ? 'your chat with ' : '' %><%= room.name %>.</strong></p>
+        <p><%= room.direct ? 'Only the two of you can read it.' : 'Anyone with an account can join and read it.' %></p>
+      </div>
+      <button type="button" id="older" class="quiet" hidden>Load older messages</button>
+      <ul id="messages"></ul>
+      <ul id="pending"></ul>
+    </div>
 
-  <form id="form" class="row">
-    <input id="input" autocomplete="off" maxlength="<%= maxLength %>" placeholder="Type a message" aria-label="Message">
-    <button>Send</button>
-  </form>
+    <p id="status" role="status">Connecting...</p>
+    <button type="button" id="latest" aria-label="Go to the latest message" hidden><span>New messages</span><%- include('../partials/icon', { name: 'down' }) %></button>
+
+    <p id="typing"></p>
+    <form id="form">
+      <textarea id="input" rows="1" maxlength="<%= maxLength %>" placeholder="Message <%= room.name %>" aria-label="Message"></textarea>
+      <button aria-label="Send"><%- include('../partials/icon', { name: 'send' }) %></button>
+    </form>
+  </main>
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
-<script type="module" src="/js/room.js"></script>
+<script type="module" src="/js/client/room.js"></script>

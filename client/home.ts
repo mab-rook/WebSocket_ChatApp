@@ -1,3 +1,3 @@
-import { watchUnread } from './unread.js';
+import { watchChats } from './chats.js';
 
-watchUnread();
+watchChats();

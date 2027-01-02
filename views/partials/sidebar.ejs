@@ -1,0 +1,42 @@
+<% const current = locals.room ? room.id : ''; %>
+<aside class="sidebar">
+  <div class="sidebar-top">
+    <%- include('brand') %>
+    <a class="button small" href="/new"><%- include('icon', { name: 'plus' }) %>New</a>
+  </div>
+
+  <label class="search">
+    <%- include('icon', { name: 'search' }) %>
+    <input type="search" id="filter" placeholder="Find a chat" aria-label="Find a chat" autocomplete="off">
+  </label>
+
+  <nav class="lists" aria-label="Chats">
+    <h2>Direct chats</h2>
+    <ul id="chats">
+      <% chats.forEach((chat) => { %><%- include('chat-row', { chat, current }) %><% }) %>
+    </ul>
+    <p class="hint"<% if (chats.length) { %> hidden<% } %>>None yet. Press New to start one.</p>
+
+    <h2>Rooms</h2>
+    <ul id="rooms">
+      <% rooms.forEach((open) => { %>
+        <li>
+          <a class="row" href="/room/<%= open.id %>"<% if (open.id === current) { %> aria-current="page"<% } %>>
+            <%- include('avatar', { name: open.name, open: true }) %>
+            <span class="row-name"><%= open.name %></span>
+          </a>
+        </li>
+      <% }) %>
+    </ul>
+    <% if (!rooms.length) { %><p class="hint">None yet. Press New to open the first one.</p><% } %>
+    <p class="hint" id="no-match" hidden>No chat or room by that name.</p>
+  </nav>
+
+  <form class="account" action="/auth/logout" method="POST">
+    <%- include('avatar', { name: user.username, open: false }) %>
+    <span><%= user.username %></span>
+    <button type="submit" class="quiet">Log out</button>
+  </form>
+
+  <template id="chat-row"><%- include('chat-row', { chat: { id: '', name: '', unread: 0, last: null }, current: null }) %></template>
+</aside>

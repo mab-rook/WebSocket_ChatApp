@@ -15,6 +15,7 @@ export interface ChatSummary {
   id: string;
   name: string;
   unread: number;
+  last: { content: string; mine: boolean; timestamp: string } | null;
 }
 
 export type Reply<T = object> = ({ ok: true } & T) | { ok: false; error: string };

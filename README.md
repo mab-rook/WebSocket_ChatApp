@@ -25,7 +25,7 @@ Then:
 
 Then open http://localhost:3000.
 
-Node runs the TypeScript in `src` directly, so the server has no build step. The browser code in `client` is compiled to `public/js` by `npm run build`, which `npm run dev` does once at startup. To rebuild it as you edit, run `npm run build -- --watch` in a second terminal. With `npm start`, run `npm run build` first.
+Node runs the TypeScript in `src` directly, so the server has no build step. The browser code in `client`, and the little it has in common with the server in `shared`, is compiled to `public/js` by `npm run build`, which `npm run dev` does once at startup. To rebuild it as you edit, run `npm run build -- --watch` in a second terminal. With `npm start`, run `npm run build` first.
 
 In production set `NODE_ENV=production` and a long random `SESSION_SECRET`. Session cookies are then only sent over HTTPS, so run it behind a proxy that terminates TLS.
 
@@ -50,7 +50,7 @@ The database user only needs `readWrite` on `chatapp`. The app has no fixed outg
     npm run typecheck
     npm test
 
-The tests start their own MongoDB, which is downloaded the first time. `test/reconnect.test.ts` and `test/unread.test.ts` also need Google Chrome installed. The first one kills the server while two people are chatting, restarts it, and checks that both end up with every message, once and in order.
+The tests start their own MongoDB, which is downloaded the first time. `test/layout.test.ts`, `test/reconnect.test.ts` and `test/unread.test.ts` also need Google Chrome installed. The reconnect test kills the server while two people are chatting, restarts it, and checks that both end up with every message, once and in order.
 
 ## How messages are delivered
 
@@ -67,7 +67,18 @@ History is loaded 50 messages at a time using the message id as the cursor and a
 
 Each direct chat remembers, for each of the two people, the newest message they have seen. The unread count is the number of messages from the other person after that one, so it can't drift and needs no counter to keep in step. Counting stops at 100 and shows as 99+.
 
-A message counts as seen when the chat is open, the tab is visible and the list is scrolled to the bottom. The server sends new counts to every tab the user has open, and the full list each time a tab connects, which covers anything missed while offline. Open rooms have no unread counts.
+A message counts as seen when the chat is open, the tab is visible and the list is scrolled to the bottom. The server sends the new count and the last message to every tab both people have open, which keeps the previews and the order of the chat list current. A tab gets the full list each time it connects, which covers anything missed while offline. Open rooms have no unread counts.
+
+## Interface
+
+- On a wide screen the chat list stays next to the open chat. Below 860 pixels there is one or the other, with a back button that shows the total unread count.
+- Messages from the same person within five minutes share one heading, and each day starts with a label.
+- If you are reading older messages, new ones don't move the page. A button appears that takes you down to them.
+- Enter sends and Shift+Enter starts a new line. On a touch screen Enter starts a new line, since there is no other way to get one there.
+- A half written message is kept per chat until the tab is closed.
+- Text has a contrast of at least 4.5 to 1, everything works from the keyboard, and animations are off for people who ask their system for less motion.
+
+The font is [Inter](https://rsms.me/inter/), served by the app itself. Its license is in `public/fonts`.
 
 ## Who can read what
 
@@ -88,7 +99,7 @@ These are typed in `types/events.d.ts`, which the server and the browser both us
 | `message` | server to client | `{ id, roomId, user, content, timestamp }` |
 | `typing` | server to client | `username` |
 | `room-users` | server to client | `[username]` |
-| `chats` | server to client | `[{ id, name, unread }]` |
+| `chats` | server to client | `[{ id, name, unread, last }]`, where `last` is `{ content, mine, timestamp }` or `null` |
 
 Acks are `{ ok: true, ... }` or `{ ok: false, error }`.
 
@@ -98,4 +109,4 @@ Acks are `{ ok: true, ... }` or `{ ok: false, error }`.
 - There are no notifications outside the app, unread counts only show while a page is open.
 - There is no password reset, since accounts have no email address.
 - It runs as one process. Running several needs a Socket.IO adapter such as Redis, sticky sessions, and a shared store for the rate limits.
-- Pending messages live in the page, so closing the tab before they are sent loses them.
+- Pending messages live in the page. The browser warns before closing a tab that still has some, but closing it anyway loses them.

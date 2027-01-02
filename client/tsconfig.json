@@ -7,7 +7,7 @@
     "types": [],
     "strict": true,
     "verbatimModuleSyntax": true,
-    "rootDir": ".",
+    "rootDir": "..",
     "outDir": "../public/js"
   },
   "include": ["."]

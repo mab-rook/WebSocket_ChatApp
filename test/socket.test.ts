@@ -189,7 +189,13 @@ test('your own messages and open rooms are not counted', { timeout: 10_000 }, as
   await send(ada, 'to everyone');
   roomId = await directChat();
   await join(ada);
-  await send(ada, 'to bob');
+  // your other tabs need the preview as well
+  const told = new Promise<void>((resolve) => {
+    ada.on('chats', (chats) => chats[0]?.last?.content === 'to bob' && resolve());
+  });
+  const sent = await send(ada, 'to bob');
+  assert.ok(sent.ok);
+  await told;
 
   const lists = await Promise.all([cookies.ada, cookies.bob].map(async (cookie) => {
     let greeting: Promise<ChatSummary[]>;
@@ -199,9 +205,10 @@ test('your own messages and open rooms are not counted', { timeout: 10_000 }, as
     assert.ok(!chats.some((chat) => chat.id === open));
     return chats.find((chat) => chat.id === roomId);
   }));
+  const { timestamp } = sent.message;
   assert.deepEqual(lists, [
-    { id: roomId, name: 'bob', unread: 0 },
-    { id: roomId, name: 'ada', unread: 1 }
+    { id: roomId, name: 'bob', unread: 0, last: { content: 'to bob', mine: true, timestamp } },
+    { id: roomId, name: 'ada', unread: 1, last: { content: 'to bob', mine: false, timestamp } }
   ]);
 });
 

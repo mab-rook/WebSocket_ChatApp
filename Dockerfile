@@ -4,6 +4,7 @@ ENV MONGOMS_DISABLE_POSTINSTALL=1
 COPY package*.json ./
 RUN npm ci
 COPY client client
+COPY shared shared
 COPY types types
 RUN npm run build
 
@@ -12,6 +13,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY src src
+COPY shared shared
 COPY views views
 COPY public public
 COPY --from=client /app/public/js public/js

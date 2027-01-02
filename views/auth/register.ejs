@@ -1,12 +1,26 @@
-<h2>Register</h2>
-<% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
-<form action="/auth/register" method="POST">
-  <label for="username">Username</label>
-  <input type="text" id="username" name="username" value="<%= username %>" autocomplete="username" autocapitalize="none" minlength="3" maxlength="20" required>
-  <label for="password">Password (at least 8 characters)</label>
-  <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" required>
-  <label hidden><input type="checkbox" id="show-password"> Show password</label>
-  <button type="submit">Register</button>
-</form>
+<div class="auth">
+  <main>
+    <%- include('../partials/brand') %>
+    <div>
+      <h1>Pick a name and start talking</h1>
+      <p class="lead">No email needed.</p>
+      <% if (error) { %><p class="error" role="alert"><%= error %></p><% } %>
+      <form action="/auth/register" method="POST">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" value="<%= username %>" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" title="Letters, numbers and underscores" aria-describedby="username-hint" required>
+        <p class="hint" id="username-hint">3 to 20 letters, numbers or underscores. This is how people find you.</p>
+        <label for="password">Password</label>
+        <div class="password">
+          <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" aria-describedby="password-hint" required>
+          <button type="button" id="show-password" class="quiet" aria-pressed="false" hidden>Show</button>
+        </div>
+        <p class="hint" id="password-hint">At least 8 characters. It can't be reset, so keep it somewhere safe.</p>
+        <button type="submit">Create account</button>
+      </form>
+    </div>
+    <p>Already have an account? <a href="/auth/login">Log in</a></p>
+  </main>
+  <%- include('../partials/scene') %>
+</div>
 
-<script type="module" src="/js/password.js"></script>
+<script type="module" src="/js/client/password.js"></script>

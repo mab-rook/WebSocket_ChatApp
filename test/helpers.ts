@@ -2,6 +2,7 @@ import type { AddressInfo } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
+import type { Browser, BrowserContextOptions } from 'playwright-core';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createServer } from '../src/app.ts';
 import type { ClientToServerEvents, ServerToClientEvents } from '../types/events.d.ts';
@@ -83,10 +84,21 @@ export async function startApp() {
     });
   });
 
+  // signs up and lands on the home page
+  const visit = async (browser: Browser, username: string, options: BrowserContextOptions = {}) => {
+    const [name, value] = (await register(username)).split('=');
+    const context = await browser.newContext({ baseURL: url, ...options });
+    await context.addCookies([{ name, value, url }]);
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.goto('/');
+    return page;
+  };
+
   const stop = async () => {
     await close();
     await stopMongo();
   };
 
-  return { url, request, register, login, open, stop };
+  return { url, request, register, login, open, visit, stop };
 }
