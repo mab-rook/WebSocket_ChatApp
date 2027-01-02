@@ -1,1 +1,1 @@
-<% const look = avatar(name); %><span class="avatar<%= locals.open ? ' open' : '' %>" data-tone="<%= look.tone %>" aria-hidden="true"><%= locals.open ? '#' : look.letter %></span>
+<% const look = avatar(name); %><span class="avatar<%= kind === 'direct' ? '' : ' square' %>" data-tone="<%= look.tone %>" aria-hidden="true"><%= kind === 'open' ? '#' : look.letter %></span>

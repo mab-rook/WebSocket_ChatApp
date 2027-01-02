@@ -1,14 +1,16 @@
 import mongoose, { type Types } from 'mongoose';
 import { isId } from '../db.ts';
+import { Rejected } from '../errors.ts';
 import { Message } from '../models/Message.ts';
 import { Room } from '../models/Room.ts';
 import { User } from '../models/User.ts';
-import type { ChatSummary } from '../../types/events.d.ts';
+import type { ChatSummary, RoomKind } from '../../types/events.d.ts';
 import type { SessionUser } from '../../types/session.d.ts';
 
 // The page shows 99+ from here on, so there is no point in counting further
 const MAX_UNREAD = 100;
 const PREVIEW_LENGTH = 100;
+const MAX_MEMBERS = 50;
 
 interface Member {
   _id: Types.ObjectId;
@@ -18,27 +20,41 @@ interface Member {
 interface StoredRoom {
   _id: Types.ObjectId;
   name?: string | null;
+  title?: string | null;
   members?: Member[] | null;
 }
 
+const kindOf = ({ name, title }: Pick<StoredRoom, 'name' | 'title'>): RoomKind =>
+  name ? 'open' : title ? 'group' : 'direct';
+
 // A direct chat goes by the name of the other person
-function describe({ _id, name, members }: StoredRoom, userId: string) {
+function describe({ _id, name, title, members }: StoredRoom, userId: string) {
   const other = members?.find((member) => member._id.toString() !== userId);
-  return { id: _id.toString(), name: name ?? other?.username ?? 'deleted user' };
+  return {
+    id: _id.toString(),
+    name: name ?? title ?? other?.username ?? 'deleted user',
+    kind: kindOf({ name, title })
+  };
 }
 
-// Every way into a room goes through this: the page, its history and the socket
+// Every way into a room goes through this: the page, its history, the socket
+// and calls
 const openTo = (id: string, user: SessionUser) => ({
   _id: id,
   $or: [{ members: { $exists: false } }, { members: user._id }]
 });
 
-// Returns the ids of the members, none for an open room, or null if this user
-// is not allowed in.
+// Returns what the socket needs to know about a room, or null if this user is
+// not allowed in. An open room has no members.
 export async function enter(id: unknown, user: SessionUser) {
   if (!isId(id)) return null;
-  const room = await Room.findOne(openTo(id, user), 'members').lean();
-  return room && (room.members ?? []).map(String);
+  const room = await Room.findOne(openTo(id, user), 'name title members owner').lean();
+  return room && {
+    kind: kindOf(room),
+    title: room.title ?? null,
+    members: (room.members ?? []).map(String),
+    owner: room.owner?.toString() ?? null
+  };
 }
 
 export async function findRoom(id: unknown, user: SessionUser) {
@@ -46,7 +62,7 @@ export async function findRoom(id: unknown, user: SessionUser) {
   const room = await Room.findOne(openTo(id, user))
     .populate<{ members?: Member[] }>('members', 'username')
     .lean();
-  return room && { ...describe(room, user._id), direct: !room.name };
+  return room && { ...describe(room, user._id), mine: room.owner?.toString() === user._id };
 }
 
 export async function listRooms(user: SessionUser) {
@@ -70,8 +86,110 @@ export async function openChat(user: SessionUser, username: string) {
   return chat._id.toString();
 }
 
-// What the chat list shows for a user's direct chats, or just for the one.
-// The latest comes first.
+export async function createGroup(user: SessionUser, title: string, usernames: string[]) {
+  if (usernames.length >= MAX_MEMBERS) {
+    throw new Rejected(`A group can have at most ${MAX_MEMBERS} people`);
+  }
+  const found = await User.find({ username: { $in: usernames } }, 'username').lean();
+  const known = new Set(found.map(({ username }) => username.toLowerCase()));
+  const missing = usernames.filter((name) => !known.has(name.toLowerCase()));
+  if (missing.length) throw new Rejected(`There is no user called ${missing.join(' or ')}`);
+
+  const members = [...new Set([user._id, ...found.map(({ _id }) => _id.toString())])];
+  const group = await Room.create({ title, owner: user._id, members });
+  return { id: group.id as string, members };
+}
+
+export async function findGroup(roomId: string) {
+  const group = await Room.findOne({ _id: roomId, title: { $exists: true } })
+    .populate<{ members: Member[]; owner: Member | null }>('members owner', 'username')
+    .lean();
+  return group && {
+    ids: group.members.map(({ _id }) => _id.toString()),
+    members: group.members.map(({ username }) => username),
+    owner: group.owner?.username ?? ''
+  };
+}
+
+// Returns the id and name of whoever was added
+export async function addMember(roomId: string, owner: SessionUser, username: string) {
+  const person = await User.findOne({ username }, 'username').lean();
+  if (!person) throw new Rejected('There is no user with that name');
+  const id = person._id.toString();
+
+  // what was said before they came doesn't count as unread
+  const last = await Message.findOne({ room: roomId }, '_id').sort({ _id: -1 }).lean();
+  const { matchedCount } = await Room.updateOne({
+    _id: roomId,
+    title: { $exists: true },
+    owner: owner._id,
+    members: { $ne: id },
+    [`members.${MAX_MEMBERS - 1}`]: { $exists: false }
+  }, {
+    $push: { members: id },
+    ...(last && { $set: { [`lastRead.${id}`]: last._id } })
+  });
+  if (matchedCount) return { id, username: person.username };
+
+  const group = await Room.findOne({ _id: roomId, owner: owner._id }, 'members').lean();
+  if (!group) throw new Rejected('Only the owner can add people');
+  if (group.members?.some((member) => member.toString() === id)) {
+    throw new Rejected(`${person.username} is already in the group`);
+  }
+  throw new Rejected(`A group can have at most ${MAX_MEMBERS} people`);
+}
+
+export async function findMember(roomId: string, owner: SessionUser, username: string) {
+  const person = await User.findOne({ username }, 'username').lean();
+  const group = person && await Room.exists({ _id: roomId, owner: owner._id, members: person._id });
+  if (!group) throw new Rejected('Only the owner can remove people');
+  return { id: person._id.toString(), username: person.username };
+}
+
+// One update, so the group can't be left with an owner who is no longer in it.
+// It goes to whoever has been there longest. The last one out takes the group
+// and its messages with them.
+export async function dropMember(roomId: string, userId: string) {
+  const id = new mongoose.Types.ObjectId(userId);
+  const group = await Room.findOneAndUpdate(
+    { _id: roomId, title: { $exists: true }, members: id },
+    [
+      { $set: { members: { $filter: { input: '$members', cond: { $ne: ['$$this', id] } } } } },
+      {
+        $set: {
+          owner: { $cond: [{ $in: ['$owner', '$members'] }, '$owner', { $first: '$members' }] }
+        }
+      },
+      { $unset: `lastRead.${userId}` }
+    ],
+    { returnDocument: 'after', updatePipeline: true }
+  ).lean();
+  if (!group) throw new Rejected('You are not in that group');
+
+  if (!group.members?.length) {
+    await Room.deleteOne({ _id: roomId, members: { $size: 0 } });
+    await Message.deleteMany({ room: roomId });
+  }
+}
+
+interface LastMessage {
+  content: string;
+  sender: Member | null;
+  timestamp: Date;
+  note?: boolean | null;
+  deleted?: boolean | null;
+}
+
+function preview(last: LastMessage, kind: RoomKind, userId: string) {
+  const mine = last.sender?._id.toString() === userId;
+  const name = mine ? 'You' : last.sender?.username ?? 'deleted user';
+  if (last.note) return `${name} ${last.content}`;
+  const text = last.deleted ? 'Message deleted' : last.content.slice(0, PREVIEW_LENGTH);
+  return mine || kind === 'group' ? `${name}: ${text}` : text;
+}
+
+// What the chat list shows for a user's groups and direct chats, or just for
+// the one. The latest comes first.
 export async function listChats(userId: string, roomId?: string): Promise<ChatSummary[]> {
   const chats = await Room.find({ members: userId, ...(roomId && { _id: roomId }) })
     .populate<{ members: Member[] }>('members', 'username')
@@ -80,11 +198,16 @@ export async function listChats(userId: string, roomId?: string): Promise<ChatSu
   const list = await Promise.all(chats.map(async (chat) => {
     const seen = chat.lastRead?.[userId];
     const [unread, last] = await Promise.all([
-      Message.countDocuments(
-        { room: chat._id, sender: { $ne: userId }, ...(seen && { _id: { $gt: seen } }) },
-        { limit: MAX_UNREAD }
-      ),
-      Message.findOne({ room: chat._id }, 'content sender timestamp').sort({ _id: -1 }).lean()
+      Message.countDocuments({
+        room: chat._id,
+        sender: { $ne: userId },
+        deleted: { $ne: true },
+        ...(seen && { _id: { $gt: seen } })
+      }, { limit: MAX_UNREAD }),
+      Message.findOne({ room: chat._id }, 'content sender timestamp note deleted')
+        .sort({ _id: -1 })
+        .populate<{ sender: Member | null }>('sender', 'username')
+        .lean()
     ]);
     return {
       order: (last ?? chat)._id.toString(),
@@ -92,8 +215,7 @@ export async function listChats(userId: string, roomId?: string): Promise<ChatSu
         ...describe(chat, userId),
         unread,
         last: last && {
-          content: last.content.slice(0, PREVIEW_LENGTH),
-          mine: last.sender.toString() === userId,
+          text: preview(last, kindOf(chat), userId),
           timestamp: last.timestamp.toISOString()
         }
       }

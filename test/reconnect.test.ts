@@ -10,7 +10,8 @@ import { chromium, type Browser, type Page } from 'playwright-core';
 import { Message } from '../src/models/Message.ts';
 import { Room } from '../src/models/Room.ts';
 import { User } from '../src/models/User.ts';
-import { eventually } from './helpers.ts';
+import { deleteMessage, editMessage } from '../src/services/messages.ts';
+import { callArgs, camera, eventually } from './helpers.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const password = 'password123';
@@ -54,6 +55,7 @@ async function killServer() {
 async function openRoom(username: string, roomId: string) {
   const context = await browser.newContext({ baseURL: `http://127.0.0.1:${port}` });
   const page = await context.newPage();
+  await page.addInitScript(camera);
   await page.goto('/auth/login');
   await page.fill('#username', username);
   await page.fill('#password', password);
@@ -98,7 +100,7 @@ before(async () => {
   await startServer();
   await User.create({ username: 'ada', password });
   bobId = (await User.create({ username: 'bob', password }))._id;
-  browser = await chromium.launch({ channel: 'chrome' });
+  browser = await chromium.launch({ channel: 'chrome', args: callArgs });
 });
 
 after(async () => {
@@ -169,4 +171,42 @@ test('a live message during catch-up does not hide the ones still missing', asyn
     assert.deepEqual(await shown(bob), ['first', ...numbered('missed', 120), 'live']);
   });
   assert.ok(requests > 3);
+});
+
+test('edits and deletions made while away are caught up on', async () => {
+  const room = await Room.create({ name: 'changes' });
+  const [first, second] = await insert(room._id, [{ content: 'typo' }, { content: 'secret' }]);
+  const ada = await openRoom('ada', room.id);
+  assert.deepEqual(await shown(ada), ['typo', 'secret']);
+
+  await killServer();
+  const bob = { _id: bobId.toString(), username: 'bob' };
+  await editMessage(room.id, first.id, bob, 'fixed');
+  await deleteMessage(room.id, second.id);
+  await startServer();
+  await eventually(async () => assert.deepEqual(await shown(ada), ['fixed', 'Message deleted']));
+});
+
+test('a call goes on while the server restarts', async () => {
+  const room = await Room.create({ name: 'call' });
+  const [ada, bob] = await Promise.all([openRoom('ada', room.id), openRoom('bob', room.id)]);
+  const frames = () => ada.locator('.tile', { hasText: 'bob' }).locator('video')
+    .evaluate((video) => video.getVideoPlaybackQuality().totalVideoFrames);
+  await ada.click('#call-button');
+  await ada.click('#call-menu [data-kind=video]');
+  await bob.click('#call-bar button');
+  await eventually(async () => assert.ok(await frames() > 0));
+
+  await killServer();
+  await eventually(async () => assert.match(await status(ada) ?? '', /Connection lost/));
+  const before = await frames();
+  await eventually(async () => assert.ok(await frames() > before + 5));
+  await startServer();
+  await Promise.all([connected(ada), connected(bob)]);
+
+  // the new server knows about the call again, so hanging up reaches the other
+  const carol = await openRoom('bob', room.id);
+  await carol.locator('#call-bar', { hasText: 'ada' }).waitFor();
+  await bob.click('[data-do=leave]');
+  await eventually(async () => assert.equal(await ada.locator('.tile').count(), 1));
 });

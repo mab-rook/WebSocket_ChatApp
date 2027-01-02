@@ -1,0 +1,16 @@
+<div id="ring" popover="manual" role="alertdialog" aria-labelledby="ring-name">
+  <span class="avatar" aria-hidden="true"></span>
+  <p><strong id="ring-name"></strong><span class="about"></span></p>
+  <button type="button" id="decline" class="round red" aria-label="Decline"><%- include('icon', { name: 'hangup' }) %></button>
+  <button type="button" id="accept" class="round green" aria-label="Accept"><%- include('icon', { name: 'phone' }) %></button>
+</div>
+
+<dialog id="confirm">
+  <p></p>
+  <form method="dialog">
+    <button value="no" class="quiet">Cancel</button>
+    <button value="yes" class="red"></button>
+  </form>
+</dialog>
+
+<p id="toast" role="alert"></p>

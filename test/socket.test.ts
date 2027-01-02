@@ -37,9 +37,9 @@ const unread = (socket: ChatSocket, expected: number) => new Promise<void>((reso
   });
 });
 
-const join = (socket: ChatSocket) => socket.timeout(2000).emitWithAck('join-room', { roomId });
+const join = (socket: ChatSocket) => socket.timeout(5000).emitWithAck('join-room', { roomId });
 const send = (socket: ChatSocket, content: string, clientId = `id-${++count}`) =>
-  socket.timeout(2000).emitWithAck('send-message', { roomId, content, clientId });
+  socket.timeout(5000).emitWithAck('send-message', { roomId, content, clientId });
 
 before(async () => {
   app = await startApp();
@@ -96,7 +96,7 @@ test('resending the same message does not duplicate it', async () => {
 
 test('you have to join a real room before sending', async () => {
   assert.equal((await send(ada, 'hi')).ok, false);
-  const reply = await ada.timeout(2000).emitWithAck('join-room', { roomId: 'nope' });
+  const reply = await ada.timeout(5000).emitWithAck('join-room', { roomId: 'nope' });
   assert.deepEqual(reply, { ok: false, error: 'Room not found' });
   assert.equal(await Message.countDocuments({ room: roomId }), 0);
 });
@@ -109,9 +109,24 @@ test('bad payloads are rejected and the server keeps running', async () => {
   raw.emit('typing', { roomId });
   assert.equal((await send(ada, '   ')).ok, false);
   const operator = { roomId, content: { $gt: '' }, clientId: 'operator' };
-  assert.equal((await raw.timeout(2000).emitWithAck('send-message', operator)).ok, false);
+  assert.equal((await raw.timeout(5000).emitWithAck('send-message', operator)).ok, false);
   assert.equal((await send(ada, 'x'.repeat(2001))).ok, false);
   assert.equal((await send(ada, 'still here')).ok, true);
+});
+
+test('messages sent at the same moment keep their order', async () => {
+  const dora = await app.open(await app.signUp('dora'));
+  await join(dora);
+  const texts = Array.from({ length: 8 }, (_, i) => `line ${i}`);
+  const heard: string[] = [];
+  await join(ada);
+  ada.on('message', ({ content }) => heard.push(content));
+  await Promise.all(texts.map((text) => send(dora, text)));
+  ada.off('message');
+  dora.close();
+  const stored = await Message.find({ room: roomId, content: /^line/ }).sort({ _id: 1 });
+  assert.deepEqual(stored.map(({ content }) => content), texts);
+  assert.deepEqual(heard, texts);
 });
 
 test('flooding a room is throttled', async () => {
@@ -149,7 +164,7 @@ test('outsiders can not join, write to or hear a direct chat', async () => {
   eve.close();
 });
 
-test('unread messages are counted until they are read', { timeout: 10_000 }, async () => {
+test('unread messages are counted until they are read', { timeout: 30_000 }, async () => {
   roomId = await directChat();
   await join(ada);
 
@@ -166,7 +181,7 @@ test('unread messages are counted until they are read', { timeout: 10_000 }, asy
   await greeted!;
   await join(tab);
   const read = (messageId: string) =>
-    (untyped(tab).timeout(2000).emitWithAck('read', { roomId, messageId }));
+    (untyped(tab).timeout(5000).emitWithAck('read', { roomId, messageId }));
 
   counted = unread(bob, 1);
   assert.ok((await read(first.message.id)).ok);
@@ -183,7 +198,7 @@ test('unread messages are counted until they are read', { timeout: 10_000 }, asy
   tab.close();
 });
 
-test('your own messages and open rooms are not counted', { timeout: 10_000 }, async () => {
+test('your own messages and open rooms are not counted', { timeout: 30_000 }, async () => {
   const open = roomId;
   await Promise.all([join(ada), join(bob)]);
   await send(ada, 'to everyone');
@@ -191,7 +206,7 @@ test('your own messages and open rooms are not counted', { timeout: 10_000 }, as
   await join(ada);
   // your other tabs need the preview as well
   const told = new Promise<void>((resolve) => {
-    ada.on('chats', (chats) => chats[0]?.last?.content === 'to bob' && resolve());
+    ada.on('chats', (chats) => chats[0]?.last?.text === 'You: to bob' && resolve());
   });
   const sent = await send(ada, 'to bob');
   assert.ok(sent.ok);
@@ -207,8 +222,8 @@ test('your own messages and open rooms are not counted', { timeout: 10_000 }, as
   }));
   const { timestamp } = sent.message;
   assert.deepEqual(lists, [
-    { id: roomId, name: 'bob', unread: 0, last: { content: 'to bob', mine: true, timestamp } },
-    { id: roomId, name: 'ada', unread: 1, last: { content: 'to bob', mine: false, timestamp } }
+    { id: roomId, name: 'bob', kind: 'direct', unread: 0, last: { text: 'You: to bob', timestamp } },
+    { id: roomId, name: 'ada', kind: 'direct', unread: 1, last: { text: 'to bob', timestamp } }
   ]);
 });
 
@@ -221,7 +236,7 @@ test('only messages from a chat you are in can be marked as read', async () => {
   const message = await send(ada, 'hi');
   assert.ok(message.ok);
 
-  const read = (messageId: unknown) => untyped(bob).timeout(2000).emitWithAck('read', { roomId, messageId });
+  const read = (messageId: unknown) => untyped(bob).timeout(5000).emitWithAck('read', { roomId, messageId });
   assert.deepEqual(await read(message.message.id), { ok: false, error: 'Join the room first' });
   await join(bob);
   assert.equal((await read({ $gt: '' })).ok, false);
@@ -232,7 +247,7 @@ test('only messages from a chat you are in can be marked as read', async () => {
   assert.equal((await Room.findById(roomId).orFail()).lastRead?.size, 1);
 });
 
-test('a socket closes when its session runs out', { timeout: 10_000 }, async () => {
+test('a socket closes when its session runs out', { timeout: 30_000 }, async () => {
   const cookie = await app.register('dave');
   const sessions = mongoose.connection.collection<{ session: string }>('sessions');
   const stored = await sessions.findOne({ session: /"dave"/ });

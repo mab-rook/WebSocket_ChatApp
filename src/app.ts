@@ -14,7 +14,8 @@ import { User } from './models/User.ts';
 import authRoutes from './routes/auth.ts';
 import indexRoutes from './routes/index.ts';
 import roomRoutes from './routes/room.ts';
-import { setupChat, type ChatServer } from './sockets/chat.ts';
+import { setupChat } from './sockets/chat.ts';
+import type { ChatServer } from './sockets/server.ts';
 
 const root = path.join(import.meta.dirname, '..');
 const production = process.env.NODE_ENV === 'production';
@@ -39,7 +40,7 @@ export async function createServer({ sessionSecret }: { sessionSecret: string })
 
   const app = express();
   const server = http.createServer(app);
-  const io: ChatServer = new Server(server, { maxHttpBufferSize: 16 * 1024 });
+  const io: ChatServer = new Server(server, { maxHttpBufferSize: 64 * 1024 });
 
   const sessionMiddleware = session({
     secret: sessionSecret,
@@ -80,7 +81,7 @@ export async function createServer({ sessionSecret }: { sessionSecret: string })
   app.use(handleError);
 
   io.engine.use(sessionMiddleware);
-  setupChat(io);
+  app.set('addNote', setupChat(io).addNote);
 
   // The callback fires once open requests are done, the promise io.close()
   // returns doesn't wait for them.

@@ -1,5 +1,5 @@
-import type { ChatSummary } from '../types/events.d.ts';
-import { find, paintAvatar } from './dom.js';
+import type { CallState, ChatSummary } from '../types/events.d.ts';
+import { copy, find, paintAvatar } from './dom.js';
 import { socket } from './socket.js';
 import { shortLabel } from './time.js';
 
@@ -9,10 +9,11 @@ const chats = find('chats', HTMLUListElement);
 const rooms = find('rooms', HTMLUListElement);
 const filter = find('filter', HTMLInputElement);
 const noMatch = find('no-match', HTMLParagraphElement);
-const template = find('chat-row', HTMLTemplateElement);
 const title = document.title;
 
 const label = (count: number) => (count > 99 ? '99+' : String(count));
+const rows = () => [...chats.children, ...rooms.children] as HTMLElement[];
+const rowOf = (id: string) => rows().find((row) => row.querySelector(`a[href="/room/${id}"]`));
 
 function showBadge(badge: HTMLElement, count: number) {
   badge.hidden = !count;
@@ -26,33 +27,40 @@ function showTotal() {
   document.title = sum ? `(${label(sum)}) ${title}` : title;
 }
 
-function addRow(id: string, name: string) {
-  const row = template.content.firstElementChild!.cloneNode(true) as HTMLLIElement;
+function addRow({ id, name, kind }: ChatSummary) {
+  const row = copy('chat-row');
   row.querySelector('a')!.href = `/room/${id}`;
   row.querySelector('.row-name')!.textContent = name;
-  paintAvatar(row.querySelector('.avatar')!, name);
+  paintAvatar(row.querySelector('.avatar')!, name, kind);
   chats.prepend(row);
   chats.nextElementSibling!.setAttribute('hidden', '');
   return row;
 }
 
-function showChat({ id, name, last }: ChatSummary, unread: number) {
-  const link = chats.querySelector(`a[href="/room/${id}"]`);
-  const row = link?.parentElement ?? addRow(id, name);
+function showChat(chat: ChatSummary, unread: number) {
+  const row = rowOf(chat.id) ?? addRow(chat);
   showBadge(row.querySelector('.badge')!, unread);
-  if (!last) return;
+  if (!chat.last) return;
 
+  const { text, timestamp } = chat.last;
   const time = row.querySelector('time')!;
-  if (last.timestamp > time.dateTime && chats.firstElementChild !== row) chats.prepend(row);
-  time.dateTime = last.timestamp;
-  time.textContent = shortLabel(new Date(last.timestamp));
-  row.querySelector('.row-last')!.textContent = (last.mine ? 'You: ' : '') + last.content;
+  if (timestamp > time.dateTime && chats.firstElementChild !== row) chats.prepend(row);
+  time.dateTime = timestamp;
+  time.textContent = shortLabel(new Date(timestamp));
+  row.querySelector('.row-last')!.textContent = text;
+}
+
+function showCall(roomId: string, call: CallState | null) {
+  const chip = rowOf(roomId)?.querySelector<HTMLElement>('.chip');
+  if (!chip) return;
+  chip.hidden = !call;
+  chip.textContent = call?.kind === 'live' ? 'Live' : 'Call';
 }
 
 function applyFilter() {
   const wanted = filter.value.trim().toLowerCase();
   let matches = 0;
-  for (const row of [...chats.children, ...rooms.children] as HTMLElement[]) {
+  for (const row of rows()) {
     row.hidden = !row.querySelector('.row-name')!.textContent!.toLowerCase().includes(wanted);
     if (!row.hidden) matches += 1;
   }
@@ -77,4 +85,16 @@ export function watchChats(isReading: (roomId: string) => boolean = () => false)
     applyFilter();
     showTotal();
   });
+
+  socket.on('chat-removed', (roomId) => {
+    rowOf(roomId)?.remove();
+    counts.delete(roomId);
+    showTotal();
+  });
+
+  socket.on('calls', (calls) => {
+    for (const chip of document.querySelectorAll<HTMLElement>('.chip')) chip.hidden = true;
+    for (const call of calls) showCall(call.roomId, call);
+  });
+  socket.on('call', ({ roomId, call }) => showCall(roomId, call));
 }

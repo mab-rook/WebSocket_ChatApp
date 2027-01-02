@@ -2,7 +2,7 @@ import type { Types } from 'mongoose';
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { isDuplicateKey } from '../db.ts';
 import { User } from '../models/User.ts';
-import type { ChatServer } from '../sockets/chat.ts';
+import type { ChatServer } from '../sockets/server.ts';
 
 const USERNAME = /^[A-Za-z0-9_]{3,20}$/;
 

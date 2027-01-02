@@ -61,8 +61,9 @@ test('the count follows to other rooms and clears once the chat is opened', asyn
   await showing(bob, '2', '(2) general - Chat App');
 
   await bob.click('#chats a');
-  await bob.waitForURL(/room/);
   await showing(bob, '', 'ada - Chat App');
+  // the count hides at once, but is only reported as read when everything is in
+  await eventually(async () => assert.equal(await bob.locator('#status').textContent(), ''));
   await bob.goto('/');
   await showing(bob, '', 'Chats - Chat App');
 });

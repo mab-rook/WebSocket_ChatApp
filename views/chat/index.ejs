@@ -15,6 +15,17 @@
         <button type="submit">Start chat</button>
       </form>
 
+      <form action="/room/group" method="POST">
+        <h2>Make a group</h2>
+        <p>Only the people you add can read it.</p>
+        <label for="group-name">Group name</label>
+        <input type="text" id="group-name" name="title" maxlength="50" autocomplete="off" value="<%= typed.title %>" required>
+        <label for="group-people">Usernames, separated by commas</label>
+        <input type="text" id="group-people" name="people" maxlength="1100" autocapitalize="none" autocomplete="off" spellcheck="false" value="<%= typed.people %>">
+        <% if (errors.group) { %><p class="error" role="alert"><%= errors.group %></p><% } %>
+        <button type="submit">Create group</button>
+      </form>
+
       <form action="/room" method="POST">
         <h2>Open a room</h2>
         <p>Anyone with an account can join and read it.</p>
@@ -26,6 +37,7 @@
     </div>
   </main>
 </div>
+<%- include('../partials/overlays') %>
 
 <script src="/socket.io/socket.io.js"></script>
 <script type="module" src="/js/client/home.js"></script>

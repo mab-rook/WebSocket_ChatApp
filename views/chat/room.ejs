@@ -1,43 +1,113 @@
+<% const icon = (name, cls) => include('../partials/icon', { name, cls }); %>
 <div class="shell" data-view="pane">
   <%- include('../partials/sidebar') %>
 
-  <main id="room" class="pane chat<%= room.direct ? ' direct' : '' %>" data-room-id="<%= room.id %>" data-username="<%= user.username %>" data-direct="<%= room.direct %>">
+  <main id="room" class="pane chat <%= room.kind %>" data-room-id="<%= room.id %>" data-username="<%= user.username %>" data-kind="<%= room.kind %>" data-mine="<%= room.mine %>">
     <header class="chat-top">
-      <a class="back" href="/" aria-label="All chats"><%- include('../partials/icon', { name: 'back' }) %><span class="badge total" hidden></span></a>
-      <%- include('../partials/avatar', { name: room.name, open: !room.direct }) %>
-      <h1><%= room.name %></h1>
-      <% if (room.direct) { %>
-        <p id="presence" class="presence" hidden></p>
-      <% } else { %>
-        <button type="button" id="presence" class="presence" popovertarget="people" hidden></button>
+      <a class="back" href="/" aria-label="All chats"><%- icon('back') %><span class="badge total" hidden></span></a>
+      <%- include('../partials/avatar', { name: room.name, kind: room.kind }) %>
+      <div class="title">
+        <h1><%= room.name %></h1>
+        <% if (room.kind === 'direct') { %>
+          <p id="presence" class="presence" hidden></p>
+        <% } else { %>
+          <button type="button" id="presence" class="presence" popovertarget="people" hidden></button>
+        <% } %>
+      </div>
+
+      <button type="button" id="call-button" class="round tint" popovertarget="call-menu" aria-label="Start a call"><%- icon('video') %></button>
+      <div id="call-menu" class="menu" popover>
+        <button type="button" data-kind="voice"><%- icon('phone') %>Voice call</button>
+        <button type="button" data-kind="video"><%- icon('video') %>Video call</button>
+        <% if (room.kind !== 'direct') { %>
+          <button type="button" data-kind="live"><%- icon('live') %>Go live</button>
+        <% } %>
+      </div>
+
+      <% if (room.kind !== 'direct') { %>
         <div id="people" popover>
-          <h2>In this room now</h2>
+          <h2><%= room.kind === 'group' ? 'In this group' : 'In this room now' %></h2>
           <ul></ul>
+          <% if (room.kind === 'group') { %>
+            <form id="add-person" hidden>
+              <label for="person">Add someone</label>
+              <div>
+                <input type="text" id="person" maxlength="20" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Their username" required>
+                <button type="submit">Add</button>
+              </div>
+              <p class="hint">They can read earlier messages too.</p>
+            </form>
+            <button type="button" id="leave-group" class="quiet danger">Leave group</button>
+          <% } %>
         </div>
       <% } %>
     </header>
 
-    <div id="log" role="log" tabindex="0" aria-label="Messages">
-      <div id="beginning" hidden>
-        <%- include('../partials/avatar', { name: room.name, open: !room.direct }) %>
-        <p><strong>This is the start of <%= room.direct ? 'your chat with ' : '' %><%= room.name %>.</strong></p>
-        <p><%= room.direct ? 'Only the two of you can read it.' : 'Anyone with an account can join and read it.' %></p>
+    <div class="split">
+      <section id="call" aria-label="Call" hidden>
+        <p id="call-info"></p>
+        <div id="tiles"></div>
+        <button type="button" id="sound" hidden>Turn on sound</button>
+        <div class="controls">
+          <button type="button" data-do="mic" class="round" aria-label="Microphone" title="Microphone"><%- icon('mic', 'on') %><%- icon('mic-off', 'off') %></button>
+          <button type="button" data-do="camera" class="round" aria-label="Camera" title="Camera"><%- icon('video', 'on') %><%- icon('video-off', 'off') %></button>
+          <button type="button" data-do="flip" class="round" aria-label="Switch camera" title="Switch camera"><%- icon('flip') %></button>
+          <button type="button" data-do="screen" class="round" aria-label="Share your screen" title="Share your screen"><%- icon('screen') %></button>
+          <button type="button" data-do="chat" class="round" aria-label="Messages" title="Messages"><%- icon('chat') %></button>
+          <button type="button" data-do="leave" class="round red" aria-label="Hang up" title="Leave"><%- icon('hangup') %></button>
+        </div>
+      </section>
+
+      <div class="conversation">
+        <div id="call-bar" hidden>
+          <p></p>
+          <button type="button" class="small"></button>
+        </div>
+
+        <div id="log" role="log" tabindex="0" aria-label="Messages">
+          <div id="beginning" hidden>
+            <%- include('../partials/avatar', { name: room.name, kind: room.kind }) %>
+            <p><strong>This is the start of <%= room.kind === 'direct' ? 'your chat with ' : '' %><%= room.name %>.</strong></p>
+            <p><%= { direct: 'Only the two of you can read it.', group: 'Only the people in this group can read it.', open: 'Anyone with an account can join and read it.' }[room.kind] %></p>
+          </div>
+          <button type="button" id="older" class="quiet" hidden>Load older messages</button>
+          <ul id="messages"></ul>
+          <ul id="pending"></ul>
+        </div>
+
+        <p id="status" role="status">Connecting...</p>
+        <button type="button" id="latest" aria-label="Go to the latest message" hidden><span>New messages</span><%- icon('down') %></button>
+
+        <p id="typing"></p>
+        <div id="context" hidden>
+          <p><strong></strong><span></span></p>
+          <button type="button" class="round" aria-label="Cancel"><%- icon('close') %></button>
+        </div>
+        <form id="form">
+          <textarea id="input" rows="1" maxlength="<%= maxLength %>" placeholder="Message <%= room.name %>" aria-label="Message"></textarea>
+          <button aria-label="Send"><%- icon('send') %></button>
+        </form>
       </div>
-      <button type="button" id="older" class="quiet" hidden>Load older messages</button>
-      <ul id="messages"></ul>
-      <ul id="pending"></ul>
     </div>
-
-    <p id="status" role="status">Connecting...</p>
-    <button type="button" id="latest" aria-label="Go to the latest message" hidden><span>New messages</span><%- include('../partials/icon', { name: 'down' }) %></button>
-
-    <p id="typing"></p>
-    <form id="form">
-      <textarea id="input" rows="1" maxlength="<%= maxLength %>" placeholder="Message <%= room.name %>" aria-label="Message"></textarea>
-      <button aria-label="Send"><%- include('../partials/icon', { name: 'send' }) %></button>
-    </form>
   </main>
 </div>
+
+<div id="message-menu" class="menu" popover aria-label="Message options">
+  <button type="button" data-action="reply"><%- icon('reply') %>Reply</button>
+  <button type="button" data-action="edit"><%- icon('edit') %>Edit</button>
+  <button type="button" data-action="copy"><%- icon('copy') %>Copy text</button>
+  <button type="button" data-action="delete" class="danger"><%- icon('trash') %>Delete</button>
+</div>
+<%- include('../partials/overlays') %>
+
+<template id="more"><button type="button" class="more" aria-label="Message options"><%- icon('more') %></button></template>
+<template id="tile">
+  <div class="tile">
+    <video autoplay playsinline></video>
+    <span class="avatar" aria-hidden="true"></span>
+    <p class="name"><%- icon('mic-off') %><span class="who"></span><span class="state">connecting</span></p>
+  </div>
+</template>
 
 <script src="/socket.io/socket.io.js"></script>
 <script type="module" src="/js/client/room.js"></script>

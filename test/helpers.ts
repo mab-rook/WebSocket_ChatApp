@@ -5,9 +5,38 @@ import mongoose from 'mongoose';
 import type { Browser, BrowserContextOptions } from 'playwright-core';
 import { io as connect, type Socket } from 'socket.io-client';
 import { createServer } from '../src/app.ts';
+import { User } from '../src/models/User.ts';
 import type { ClientToServerEvents, ServerToClientEvents } from '../types/events.d.ts';
 
 export type ChatSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+// without this, browsers that never asked for a camera hide their local address
+export const callArgs = ['--disable-features=WebRtcHideLocalIpsWithMdns'];
+
+// Chrome can simulate a camera, but that one gives up on a busy machine. This one
+// draws its picture, and keeps every track to see whether it is let go of again.
+export const camera = {
+  content: `window.tracks = [];
+    navigator.mediaDevices.getUserMedia = async ({ audio, video }) => {
+      const stream = new MediaStream();
+      if (audio) {
+        const [track] = new AudioContext().createMediaStreamDestination().stream.getTracks();
+        stream.addTrack(track);
+      }
+      if (video) {
+        const canvas = document.createElement('canvas');
+        const pen = canvas.getContext('2d');
+        let hue = 0;
+        setInterval(() => {
+          pen.fillStyle = 'hsl(' + (hue += 7) + ' 80% 50%)';
+          pen.fillRect(0, 0, canvas.width, canvas.height);
+        }, 50);
+        stream.addTrack(canvas.captureStream(20).getVideoTracks()[0]);
+      }
+      window.tracks.push(...stream.getTracks());
+      return stream;
+    };`
+};
+
 export type TestApp = Awaited<ReturnType<typeof startApp>>;
 
 interface RequestOptions {
@@ -66,6 +95,12 @@ export async function startApp() {
   const register = (username: string) => enter('/auth/register', username);
   const login = (username: string) => enter('/auth/login', username);
 
+  // for tests that need more accounts than one visitor may register
+  const signUp = async (username: string) => {
+    await User.create({ username, password: 'password123' });
+    return login(username);
+  };
+
   // `listen` is for events the server sends right after connecting
   const open = (
     cookie?: string,
@@ -100,5 +135,5 @@ export async function startApp() {
     await stopMongo();
   };
 
-  return { url, request, register, login, open, visit, stop };
+  return { url, request, register, login, signUp, open, visit, stop };
 }

@@ -11,19 +11,20 @@
   </label>
 
   <nav class="lists" aria-label="Chats">
-    <h2>Direct chats</h2>
+    <h2>Your chats</h2>
     <ul id="chats">
       <% chats.forEach((chat) => { %><%- include('chat-row', { chat, current }) %><% }) %>
     </ul>
     <p class="hint"<% if (chats.length) { %> hidden<% } %>>None yet. Press New to start one.</p>
 
-    <h2>Rooms</h2>
+    <h2>Open rooms</h2>
     <ul id="rooms">
       <% rooms.forEach((open) => { %>
         <li>
           <a class="row" href="/room/<%= open.id %>"<% if (open.id === current) { %> aria-current="page"<% } %>>
-            <%- include('avatar', { name: open.name, open: true }) %>
+            <%- include('avatar', { name: open.name, kind: 'open' }) %>
             <span class="row-name"><%= open.name %></span>
+            <span class="chip" hidden></span>
           </a>
         </li>
       <% }) %>
@@ -33,10 +34,10 @@
   </nav>
 
   <form class="account" action="/auth/logout" method="POST">
-    <%- include('avatar', { name: user.username, open: false }) %>
+    <%- include('avatar', { name: user.username, kind: 'direct' }) %>
     <span><%= user.username %></span>
     <button type="submit" class="quiet">Log out</button>
   </form>
 
-  <template id="chat-row"><%- include('chat-row', { chat: { id: '', name: '', unread: 0, last: null }, current: null }) %></template>
+  <template id="chat-row"><%- include('chat-row', { chat: { id: '', name: '', kind: 'direct', unread: 0, last: null }, current: null }) %></template>
 </aside>
